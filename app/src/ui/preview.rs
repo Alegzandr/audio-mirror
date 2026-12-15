@@ -66,11 +66,9 @@ fn draw(window: &MinimalSoftwareWindow, size: (u32, u32), path: &str, backdrop: 
             // Premultiplied to straight alpha.
             let a = u32::from(c.alpha);
             let un = |v: u8| {
-                if a == 0 {
-                    0
-                } else {
-                    (u32::from(v) * 255 / a).min(255) as u8
-                }
+                (u32::from(v) * 255)
+                    .checked_div(a)
+                    .map_or(0, |v| v.min(255) as u8)
             };
             *px = image::Rgba([un(c.red), un(c.green), un(c.blue), c.alpha]);
             continue;
