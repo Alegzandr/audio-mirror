@@ -46,6 +46,94 @@ pub fn fader_db(lang: Lang, fader: f32) -> String {
     format_db(lang, volume::fader_to_db(fader))
 }
 
+/// The value of a tile, without its unit, one character at a time; digits
+/// are marked so the panel draws them in cells of one width.
+pub fn value_chars(lang: Lang, fader: f32) -> Vec<(String, bool)> {
+    let text = fader_db(lang, fader);
+    text.trim_end_matches(" dB")
+        .chars()
+        .map(|c| (c.to_string(), c.is_ascii_digit()))
+        .collect()
+}
+
+/// What a device looks like, for the glyph on its tile, guessed from its
+/// name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceKind {
+    Speaker,
+    Headphones,
+    Cable,
+    Display,
+}
+
+pub fn device_kind(name: &str) -> DeviceKind {
+    let name = name.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    if has(&[
+        "headphone",
+        "headset",
+        "casque",
+        "écouteur",
+        "airpods",
+        "earphone",
+        "earbud",
+        "buds",
+    ]) {
+        DeviceKind::Headphones
+    } else if has(&[
+        "cable",
+        "virtual",
+        "virtuel",
+        "vb-audio",
+        "voicemeeter",
+        "blackhole",
+        "loopback",
+        "null output",
+    ]) {
+        DeviceKind::Cable
+    } else if has(&["hdmi", "displayport", "display audio", "monitor", "écran"]) {
+        DeviceKind::Display
+    } else {
+        DeviceKind::Speaker
+    }
+}
+
+/// A system device name, "Name (Adapter)", as the two lines of a tile: the
+/// name, then the adapter. A name without an adapter has an empty second
+/// line.
+pub fn split_name(name: &str) -> (String, String) {
+    let name = name.trim();
+    if let Some(inner) = name.strip_suffix(')') {
+        let mut depth = 0;
+        for (i, c) in inner.char_indices().rev() {
+            match c {
+                ')' => depth += 1,
+                '(' if depth > 0 => depth -= 1,
+                '(' => {
+                    let head = inner[..i].trim();
+                    if !head.is_empty() {
+                        return (head.to_owned(), inner[i + 1..].trim().to_owned());
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    (name.to_owned(), String::new())
+}
+
+/// The two lines of an output, with the system default said on the second.
+pub fn tile_lines(lang: Lang, dev: &OutputInfo) -> (String, String) {
+    let (name, adapter) = split_name(&dev.name);
+    let note = match (dev.is_default, adapter.is_empty()) {
+        (false, _) => adapter,
+        (true, true) => lang.t("device.defaultAlone").to_owned(),
+        (true, false) => lang.tf("device.defaultWith", &[("adapter", &adapter)]),
+    };
+    (name, note)
+}
+
 pub fn peak_to_db(peak: f32) -> f32 {
     if peak > 0.0 {
         20.0 * peak.log10()
@@ -103,14 +191,6 @@ pub fn source_name(lang: Lang, source: &SourceInfo) -> String {
     }
 }
 
-pub fn device_name(lang: Lang, dev: &OutputInfo) -> String {
-    if dev.is_default {
-        lang.tf("device.default", &[("name", &dev.name)])
-    } else {
-        dev.name.clone()
-    }
-}
-
 /// Output the current source records: playing into it would feed back, so
 /// the engine skips it and the panel leaves it out.
 pub fn captured_output<'a>(devices: &'a DeviceList, config: &AppConfig) -> Option<&'a str> {
@@ -134,6 +214,19 @@ pub fn output_rows(devices: &DeviceList, config: &AppConfig) -> Vec<OutputInfo> 
         .collect()
 }
 
+/// What the Add output popover lists: every device that is here and not
+/// on, the source's own device included but never addable.
+pub fn candidates(devices: &DeviceList, config: &AppConfig) -> Vec<(OutputInfo, bool)> {
+    let captured = captured_output(devices, config);
+    let on = |id: &str| config.outputs.iter().any(|o| o.enabled && o.id == id);
+    devices
+        .outputs
+        .iter()
+        .filter(|d| !on(&d.id) || Some(d.id.as_str()) == captured)
+        .map(|d| (d.clone(), Some(d.id.as_str()) != captured))
+        .collect()
+}
+
 /// The rows split the way the panel shows them: the outputs that are on,
 /// each with its controls, and the others, waiting to be added.
 pub fn split_outputs(
@@ -145,7 +238,7 @@ pub fn split_outputs(
 }
 
 /// The line in the header: what the engine is doing right now, counting
-/// only the outputs the list shows.
+/// only the outputs the panel shows.
 pub fn run_state(lang: Lang, status: Option<&Status>, rows: &[OutputInfo]) -> (String, Tone) {
     let off = || (lang.t("run.off").to_owned(), Tone::Muted);
     let Some(status) = status.filter(|s| s.running) else {
@@ -167,8 +260,11 @@ pub fn run_state(lang: Lang, status: Option<&Status>, rows: &[OutputInfo]) -> (S
         .iter()
         .filter(|o| o.state == NodeState::Playing)
         .count();
+    if playing == 0 {
+        return (lang.t("run.none").to_owned(), Tone::Error);
+    }
     let text = if playing == total {
-        lang.plural("run.mirroring", total, &[])
+        lang.plural("run.playing", total, &[])
     } else {
         lang.tf(
             "run.partial",
@@ -406,7 +502,7 @@ mod tests {
         );
         assert_eq!(
             run_state(EN, Some(&two), &rows),
-            ("Mirroring to 2".into(), Tone::On)
+            ("2 outputs playing".into(), Tone::On)
         );
         let half = status(
             NodeState::Playing,
@@ -414,7 +510,7 @@ mod tests {
         );
         assert_eq!(
             run_state(EN, Some(&half), &rows),
-            ("1 of 2 playing".into(), Tone::On)
+            ("1 of 2 outputs playing".into(), Tone::On)
         );
         let gone = status(
             NodeState::Playing,
@@ -425,9 +521,75 @@ mod tests {
         );
         assert_eq!(
             run_state(EN, Some(&gone), &[info("out")]),
-            ("Mirroring to 1".into(), Tone::On)
+            ("1 output playing".into(), Tone::On)
         );
         assert_eq!(run_state(EN, Some(&gone), &[]).0, "Off");
+        let down = status(NodeState::Playing, vec![out("out", NodeState::Error)]);
+        assert_eq!(
+            run_state(FR, Some(&down), &rows),
+            ("Aucune sortie en lecture".into(), Tone::Error)
+        );
+    }
+
+    #[test]
+    fn tiles_split_names_in_two_lines() {
+        assert_eq!(
+            split_name("Speakers (Realtek(R) Audio)"),
+            ("Speakers".into(), "Realtek(R) Audio".into())
+        );
+        assert_eq!(
+            split_name("CABLE Input (VB-Audio Virtual Cable)"),
+            ("CABLE Input".into(), "VB-Audio Virtual Cable".into())
+        );
+        assert_eq!(
+            split_name("Built-in Output"),
+            ("Built-in Output".into(), "".into())
+        );
+        assert_eq!(split_name("(odd)"), ("(odd)".into(), "".into()));
+        let mut dev = info("a");
+        dev.name = "Speakers (Realtek Audio)".into();
+        dev.is_default = true;
+        assert_eq!(
+            tile_lines(FR, &dev),
+            ("Speakers".into(), "Realtek Audio, par défaut".into())
+        );
+        dev.name = "Speakers".into();
+        assert_eq!(tile_lines(EN, &dev).1, "Default device");
+    }
+
+    #[test]
+    fn tiles_guess_their_glyph() {
+        assert_eq!(device_kind("Headphones (Arctis)"), DeviceKind::Headphones);
+        assert_eq!(
+            device_kind("CABLE Input (VB-Audio Virtual Cable)"),
+            DeviceKind::Cable
+        );
+        assert_eq!(
+            device_kind("LG HDR 4K (NVIDIA High Definition Audio) HDMI"),
+            DeviceKind::Display
+        );
+        assert_eq!(device_kind("Speakers (Realtek Audio)"), DeviceKind::Speaker);
+    }
+
+    #[test]
+    fn values_mark_their_digits() {
+        let chars = value_chars(FR, 1.0);
+        assert_eq!(
+            chars,
+            [("0".into(), true), (",".into(), false), ("0".into(), true)]
+        );
+        assert_eq!(value_chars(EN, 0.0)[1], ("\u{221E}".into(), false));
+    }
+
+    #[test]
+    fn the_add_popover_lists_the_source_device_disabled() {
+        let d = devices();
+        let cfg = config("desktop", &[("b", true)]);
+        let found = candidates(&d, &cfg);
+        let listed: Vec<(&str, bool)> = found.iter().map(|(o, ok)| (o.id.as_str(), *ok)).collect();
+        assert_eq!(listed, [("a", false)]);
+        let cfg = config("input:mic", &[]);
+        assert_eq!(candidates(&d, &cfg).len(), 2);
     }
 
     #[test]

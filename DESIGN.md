@@ -1,158 +1,177 @@
 ---
 name: Audio Mirror
-description: A tray panel that mirrors one audio source to several outputs, drawn as a native macOS 27 Control Center module.
+description: A tray panel that mirrors one audio source to several outputs, each output drawn as a tile that is its own volume control.
 colors:
-  tint: "rgba(246, 246, 248, 0.62)"
-  tint-solid: "#ececee"
-  platter: "rgba(255, 255, 255, 0.58)"
-  platter-edge: "rgba(255, 255, 255, 0.9)"
-  hairline: "rgba(0, 0, 0, 0.08)"
-  fill: "rgba(0, 0, 0, 0.07)"
-  fill-active: "rgba(0, 0, 0, 0.16)"
-  track: "rgba(0, 0, 0, 0.1)"
-  level: "#ffffff"
-  meter: "rgba(0, 0, 0, 0.42)"
-  ink: "rgba(0, 0, 0, 0.88)"
-  ink-secondary: "rgba(0, 0, 0, 0.56)"
-  ink-tertiary: "rgba(0, 0, 0, 0.42)"
-  accent: "#007aff"
-  accent-soft: "rgba(0, 122, 255, 0.16)"
-  danger: "#e0352b"
-  tint-dark: "rgba(30, 30, 32, 0.6)"
-  tint-solid-dark: "#232325"
-  platter-dark: "rgba(255, 255, 255, 0.08)"
-  platter-edge-dark: "rgba(255, 255, 255, 0.16)"
-  hairline-dark: "rgba(255, 255, 255, 0.08)"
-  fill-dark: "rgba(255, 255, 255, 0.1)"
-  track-dark: "rgba(255, 255, 255, 0.12)"
-  level-dark: "rgba(255, 255, 255, 0.92)"
-  meter-dark: "rgba(255, 255, 255, 0.5)"
-  ink-dark: "rgba(255, 255, 255, 0.92)"
-  ink-secondary-dark: "rgba(255, 255, 255, 0.6)"
-  ink-tertiary-dark: "rgba(255, 255, 255, 0.44)"
-  accent-dark: "#0a84ff"
-  accent-soft-dark: "rgba(10, 132, 255, 0.24)"
-  danger-dark: "#ff6961"
+  ground: "#0F0F11"
+  card: "#1A1A1D"
+  raised: "#242428"
+  line: "rgba(255, 255, 255, 0.07)"
+  ink: "#F5F5F7"
+  ink-secondary: "#9A9AA2"
+  accent: "#0A84FF"
+  accent-text: "#4DA3FF"
+  accent-fill: "rgba(10, 132, 255, 0.26)"
+  idle-fill: "rgba(255, 255, 255, 0.05)"
+  control: "rgba(255, 255, 255, 0.08)"
+  danger: "#FF6961"
+  menu: "#232327"
+  ground-light: "#F2F2F4"
+  card-light: "#FFFFFF"
+  raised-light: "#EEEEF1"
+  line-light: "rgba(0, 0, 0, 0.08)"
+  ink-light: "#1C1C1E"
+  ink-secondary-light: "#6B6B72"
+  accent-light: "#007AFF"
+  accent-text-light: "#0062CC"
+  accent-fill-light: "rgba(0, 122, 255, 0.14)"
+  idle-fill-light: "rgba(0, 0, 0, 0.035)"
+  control-light: "rgba(0, 0, 0, 0.06)"
+  danger-light: "#D70015"
+  menu-light: "#FFFFFF"
 typography:
-  title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
-    fontSize: "15px"
-    fontWeight: 600
-    letterSpacing: "-0.012em"
-  group-heading:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable Text, Segoe UI, system-ui, Cantarell, Ubuntu, Noto Sans, sans-serif"
+  family: "Inter (bundled InterVariable.ttf), on every system"
+  caption:
     fontSize: "12px"
-    fontWeight: 600
-  body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable Text, Segoe UI, system-ui, Cantarell, Ubuntu, Noto Sans, sans-serif"
-    fontSize: "13px"
+    lineHeight: "16px"
     fontWeight: 400
-    lineHeight: 1.35
-    fontFeature: "tnum"
-  device-name:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+  body:
     fontSize: "13px"
+    lineHeight: "18px"
+    fontWeight: 400
+  body-strong:
+    fontSize: "13px"
+    lineHeight: "18px"
+    fontWeight: 500
+  title:
+    fontSize: "15px"
+    lineHeight: "20px"
     fontWeight: 600
+  value:
+    fontSize: "28px"
+    lineHeight: "32px"
+    fontWeight: 500
+    letterSpacing: "-0.03em"
+    opticalSize: 32
 rounded:
-  window: "18px"
-  window-windows: "8px"
-  platter: "16px"
-  popup: "10px"
-  field: "7px"
+  window: "14px"
+  card: "18px"
+  inner: "10px"
+  menu: "12px"
+  menu-item: "7px"
   capsule: "999px"
 spacing:
-  gutter: "12px"
-  group-gap: "14px"
-  platter-gap: "8px"
-  platter-x: "14px"
+  padding: "14px"
+  gap: "8px"
+  header-height: "56px"
+  tile-height: "164px"
 components:
-  platter:
-    backgroundColor: "{colors.platter}"
-    rounded: "{rounded.platter}"
-    padding: "12px 12px 12px 14px"
-  button:
-    backgroundColor: "{colors.fill}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.capsule}"
-    padding: "4px 12px"
-    height: "28px"
-  button-round:
-    backgroundColor: "{colors.fill}"
-    rounded: "{rounded.capsule}"
+  source-card:
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.padding}"
+  tile:
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.card}"
+    height: "{spacing.tile-height}"
+  tile-fill-playing:
+    backgroundColor: "{colors.accent-fill}"
+  tile-fill-idle:
+    backgroundColor: "{colors.idle-fill}"
+  round-button:
+    backgroundColor: "{colors.control}"
     size: "32px"
-  button-round-pressed:
-    backgroundColor: "{colors.accent}"
-    textColor: "#ffffff"
-  volume-capsule:
-    backgroundColor: "{colors.track}"
     rounded: "{rounded.capsule}"
-    height: "28px"
-  level-meter:
-    backgroundColor: "{colors.track}"
-    height: "3px"
+  round-button-active:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+  menu:
+    backgroundColor: "{colors.menu}"
+    rounded: "{rounded.menu}"
+    padding: "5px"
   switch:
-    backgroundColor: "{colors.fill-active}"
-    rounded: "{rounded.capsule}"
-    width: "32px"
-    height: "18px"
-  switch-checked:
     backgroundColor: "{colors.accent}"
+    width: "32px"
+    height: "20px"
 ---
 
 # Design System: Audio Mirror
 
 ## Overview
 
-**North Star: "A Control Center module"**
+**North Star: "One tile per output"**
 
-Audio Mirror is drawn the way macOS 27 "Golden Gate" draws Control Center: Liquid Glass played straight, with the extra contrast Golden Gate added. The panel is a 380 by 560 window made of glass: the window itself is transparent and the system blurs what lies behind it (vibrancy on macOS, Acrylic on Windows, set up in `app/src/ui/native.rs`). A tint sits on that glass so text reads over any wallpaper; where no native glass exists (Linux), the tint becomes an opaque ground.
+People open the panel for a second, next to OBS or a game, to check that the sound flows, change a volume or mute an output. So the outputs are the panel: each one is a tile, and the tile is its volume control. Everything that is set once (the source) is a compact card, and everything that is rare (start with system, restart audio, version, quit) lives in the ⋯ menu.
 
-The panel is for operating: it lists only the outputs that play, each in its own platter with a thick volume capsule, as Control Center's Sound module. The other devices wait folded in one platter; renaming and removing live behind the Edit button. It follows the OS light or dark theme.
-
-## Colors
-
-Neutrals are translucent inks and fills, so they take the color of the glass under them. One system blue (`accent`) marks what is on or actionable: checked switches, the pressed mute button, header actions, Add and Show, focus halos, the rename field. One red marks errors and Remove. The volume fill is white in both themes, like Control Center's sliders.
-
-## Typography
-
-SF Pro on macOS (`.SystemUIFont`), left to the system. Everywhere else the bundled Inter variable font (`app/assets/fonts`, SIL OFL), since SF Pro's license keeps it on Apple platforms; Inter gets heavier weights (430/530/620) to make up for ClearType drawing it thinner. Slint sets no letter spacing, so SF Pro's tracking table is not applied to Inter. 13px body, 12px group headings and output states, 15px semibold title. Device names are semibold. Slint cannot turn on OpenType features, so numerals are the font's default ones; dB values sit right-aligned in a fixed width so they hold their place.
+The panel is 380 px wide and as tall as its content (494 px with three outputs and the Add tile). It has no footer and does not scroll until a fifth tile is added.
 
 ## Layout
 
-Header (title, run-state sentence), scrolling middle, footer (Start with system switch, version, Quit). Groups stack with a 14px gap, platters within a group with 8px. The Source platter holds a pop-up button and the source meter. Each output platter has a head line (name, state) and a controls line: the volume capsule with the live meter just under it, the dB value (fixed width), and the round mute button. In edit mode the controls line becomes Rename and Remove capsules.
+From top to bottom:
 
-## Elevation & Depth
+1. **Header, 56 px.** Logo (28 px), the name, the run state as text ("2 of 3 outputs playing", with three small level bars that move with the sound), and the ⋯ button.
+2. **Source card.** "Mirroring from", the source name, a chevron. Below it, the source level as a read-only meter and its value in dB. The whole top row is one button that opens the source menu.
+3. **Tile grid.** Two columns, 8 px gap. One tile per output, in the order the user added them, then an Add output tile.
 
-Liquid Glass: platters carry a hairline edge and a soft shadow; the window has a 1px rim. Nothing else lifts. Switch knobs carry a small physical shadow.
+Outer padding 14 px. One gap value everywhere: 8 px.
 
-## Shapes
+## The output tile
 
-Window 18px (8px on Windows, which rounds undecorated windows itself), platters 16px, pop-up button 10px, fields 7px, everything you press is a capsule or a circle.
+- **Volume is the tile.** The tile fills from the bottom to the volume. Dragging up or down anywhere on the tile sets it; the arrow keys step it when the tile has focus. The fill is accent-tinted while playing and neutral otherwise.
+- **The value is the headline:** the volume in dB, 28 px, tabular figures. White when playing, secondary otherwise.
+- **The name is split in two lines that never wrap.** Device names come from the system as "Name (Adapter)": the name goes on the first line, the adapter on the second, in secondary color. Each line is cut with an ellipsis. A renamed output shows the new name and keeps the adapter.
+- **Top row:** device glyph, state as text, mute button. States: "Playing" (accent, with level bars), "Muted" (secondary), "Unavailable" (danger, the second line becomes "Reconnecting").
+- **Mute:** a 32 px round button. Muted, it turns solid ink with a crossed speaker.
+- **Right-click** (or the menu key) opens: Mute (M), Rename, a separator, Remove from outputs (danger). This replaces the old Edit mode.
+- **Outline:** a 1 px line drawn above the fill, so the edge stays continuous at any volume.
 
-## Components
+## Add output
 
-- **Buttons:** glass capsules on `fill`. As in AppKit they answer to the press, never to the hover: pressing steps to `fill-active`. The pointer stays an arrow everywhere (a text field gets the I-beam). Primary is solid accent. Plain is text only. Header actions (Edit, Done) are accent text.
-- **Mute:** a 32px round button with a speaker glyph; pressed, it fills with the accent and the glyph gains a cross.
-- **Volume capsule:** 28px, track color, a white fill to the volume with a speaker glyph at its start. Pressing anywhere on it sets the volume and dragging moves it; with the row focused, the arrow keys step it and <kbd>M</kbd> mutes. Muted, the fill turns gray.
-- **Level meter:** a 3px capsule under each volume capsule (4px for the source), filled in `meter` gray from the live peak.
-- **Switch:** macOS 26/27 shape, 38 by 22px with a 24 by 18px pill knob, accent when on.
-- **Source pop-up:** a capsule button with up and down chevrons. It opens a menu drawn after macOS's pop-up menus, on every system: current item laid over the button, group headers, a check, the focused item filled with the accent, and full keyboard control.
-- **Scroll bars:** none drawn; the list scrolls with the wheel and the trackpad, and a hairline under the header shows it has.
-- **Glyphs:** a small set of SVG glyphs drawn in the SF Symbols manner (speaker with waves, speaker crossed, check, chevrons; `app/assets/icons`), tinted by the text color. Text still carries every state.
+A tile with a plus and "N available". It opens a popover anchored above it, listing the devices that can be added, each with an Add button. The device used as the source is listed but disabled, with its reason written out: "Used as the source, it would echo".
+
+## Menus and popovers
+
+Everything that opens is a popover anchored to what was clicked: the source menu under the source card, Add output above its tile, the ⋯ menu under its button, the context menu at the pointer. No bottom sheets and no dimmed backdrop. Escape or a click elsewhere closes them. Items are 32 px tall (46 px when they carry a second line), with full keyboard control.
+
+The ⋯ menu holds, in order: Start with system (switch), Restart audio, then the version with "Up to date" (or "Restart to update" when an update is installed), then Quit Audio Mirror.
+
+## Colors
+
+Dark by default, light when the system is light; the light values sit beside the dark ones in the front matter. One accent, Apple system blue, used for what plays and what can be acted on. At run time the accent follows the system accent color where the platform exposes it, with this blue as the default. One red for errors and Remove. No gradient anywhere in the interface; the only one is inside the app icon.
+
+## Typography
+
+Inter on every system, from the bundled `InterVariable.ttf` (SF Pro is no longer used on macOS, so the panel looks the same everywhere). Four sizes only: 12, 13, 15 and 28. Weights 400, 500, 600. The 28 px values use Inter's display optical size and tabular figures, so dB values do not shift as they change.
+
+## Shapes and depth
+
+Window 14 px, cards and tiles 18 px, inner squares 10 px, menus 12 px, everything round that you press. Cards are flat with a 1 px line; only menus cast a shadow. The window has a 1 px rim.
+
+## Icons
+
+One set, Lucide (ISC license), one stroke width (1.75) at 18 px, 16 px inside round buttons. Every state still has its text beside its glyph.
+
+## Logo
+
+A disc cut by a water line: the top half solid, the bottom half its reflection at 32 % opacity, on a graphite square. The wordmark is "Audio **Mirror**": Inter, "Audio" regular and "Mirror" semibold, letter spacing -0.035em. Source file: `app/icons/logo.svg`. The macOS menu bar uses `tray-template.png`, the same disc in black with alpha.
 
 ## Motion
 
-SwiftUI's springs, `.smooth`, `.snappy` and `.bouncy` (0.5 s; bounce 0, 0.15, 0.3), as Slint's `spring()` easing (`app/src/ui/panel.slint`). The panel's header and footer settle in on `.snappy` when it opens (position and opacity only, the window and its glass appear at once since the system shows them), the source menu fades in, the switch knob crosses on `.bouncy`, the other devices unfold in a short stagger only when the user unfolds them. Pressed buttons and a held capsule do not shrink or swell.
+Apple's, played straight: SwiftUI's springs as Slint's `spring()` easing, with the same settling time and bounce (`.smooth` 0, `.snappy` 0.15, `.bouncy` 0.3, 500 ms; 380 ms for what opens).
 
-## Glass
+- **Popovers** grow from their anchor on `.snappy` (scale 0.9 to 1, a 160 ms fade) and shrink back into it on a quick ease-in when they close.
+- **Tiles** settle one after the other when the panel opens (30 ms apart). A new tile pops in on `.bouncy`; when one leaves, the others slide to their places on `.smooth`.
+- **The fill** follows a drag with no easing at all; a step from the keys glides on `.smooth`.
+- **Presses** give a little (round buttons to 90 %, tiles to 97 %) in 90 ms and spring back on `.bouncy`.
+- **Small things:** the switch knob crosses on `.bouncy`, the source chevron turns over and the Add plus turns into a cross on `.snappy`, state colors fade in 160 ms.
+- **The level bars** move with the real signal.
 
-The window's glass comes from the system (`app/src/ui/native.rs`): `NSGlassEffectView` (Liquid Glass) on macOS 26 and later, vibrancy before, Acrylic on Windows (the system backdrop from Windows 11 22H2, the older composition blur before), none on Linux; the `Theme` global in `panel.slint` tunes the tint to the material it sits on. Slint cannot blur what lies under an element inside the window, so the source menu is a near-opaque tint rather than glass.
+With reduced motion on in the system, every duration is zero.
 
 ## Do's and Don'ts
 
-- **Do** keep the glass readable: the tint never drops below what Golden Gate's tinted setting gives.
-- **Do** write every state as text, even when a glyph shows it too.
-- **Do** keep one accent, the system blue.
-- **Don't** add decorative color, gradients, or extra glass layers inside platters.
+- **Do** write every state as text, even beside a glyph.
+- **Do** keep one accent and four type sizes.
+- **Do** anchor everything that opens to what was clicked.
 - **Don't** add hover effects to anything that is not clickable.
+- **Don't** let a device name wrap.
 - **Don't** write an em dash in UI copy.

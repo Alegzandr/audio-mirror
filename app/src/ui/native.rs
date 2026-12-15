@@ -1,60 +1,52 @@
 //! What Slint does not do for a tray panel, done on the native window.
 //!
-//! The material behind the panel: on macOS 26 and later the real Liquid
-//! Glass (`NSGlassEffectView`), vibrancy before; Acrylic on Windows; Linux
-//! has none and the panel paints an opaque ground. Placement is done here
-//! too, in the system's own units, which stays right across displays of
-//! different scales.
+//! The material behind the window: on macOS 26 and later Liquid Glass
+//! (`NSGlassEffectView`), vibrancy before; Acrylic on Windows; none on
+//! Linux. The panel paints its own opaque ground over it (`DESIGN.md`), so
+//! the material only shows at the rounded edge. Placement is done here too,
+//! in the system's own units, which stays right across displays of
+//! different scales, along with what the system says about the accent color
+//! and motion.
 
 use raw_window_handle::HasWindowHandle;
 #[cfg(any(windows, target_os = "macos"))]
 use raw_window_handle::RawWindowHandle;
 
-/// What the panel sits on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Glass {
-    /// `NSGlassEffectView`, macOS 26 and later: it carries its own tint.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    Liquid,
-    /// Vibrancy (older macOS) or Acrylic (Windows).
-    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-    Native,
-    /// No system material (Linux): the tint becomes an opaque ground.
-    #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
-    None,
-}
-
-impl Glass {
-    /// The value `Platform.glass` takes in `panel.slint`.
-    pub fn code(self) -> i32 {
-        match self {
-            Glass::Liquid => 0,
-            Glass::Native => 1,
-            Glass::None => 2,
-        }
-    }
-}
-
 /// Gap between the panel and the taskbar or menu bar, in logical pixels.
 pub const MARGIN: f64 = 12.0;
 
-/// The material this system gives the panel.
-pub fn glass() -> Glass {
+/// The accent color the user picked for the system, where the platform
+/// exposes one; `None` keeps the panel's own blue.
+pub fn accent() -> Option<(u8, u8, u8)> {
     #[cfg(target_os = "macos")]
     {
-        if mac::liquid_glass() {
-            Glass::Liquid
-        } else {
-            Glass::Native
-        }
+        // SAFETY: AppKit queries on the main thread.
+        unsafe { mac::accent() }
     }
     #[cfg(windows)]
     {
-        Glass::Native
+        win::accent()
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
-        Glass::None
+        None
+    }
+}
+
+/// Whether the user asked the system for less motion.
+pub fn reduced_motion() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: as in `accent`.
+        unsafe { mac::reduced_motion() }
+    }
+    #[cfg(windows)]
+    {
+        win::reduced_motion()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        false
     }
 }
 
@@ -313,6 +305,33 @@ mod win {
         HWND(id as *mut _)
     }
 
+    /// The accent color of Personalization, stored as `0xAABBGGRR`.
+    pub fn accent() -> Option<(u8, u8, u8)> {
+        let value = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Windows\DWM")
+            .and_then(|k| k.get_value::<u32, _>("AccentColor"))
+            .ok()?;
+        Some((value as u8, (value >> 8) as u8, (value >> 16) as u8))
+    }
+
+    /// "Animation effects", off in Accessibility, Visual effects.
+    pub fn reduced_motion() -> bool {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+        };
+        let mut animate: i32 = 1;
+        // SAFETY: the call writes one BOOL into `animate`.
+        let read = unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                Some(std::ptr::from_mut(&mut animate).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+        };
+        read.is_ok() && animate == 0
+    }
+
     /// Windows 11 22H2 and later draw Acrylic themselves under a window
     /// (`DWMSBT_TRANSIENTWINDOW`), with a stronger blur than the older
     /// composition blur (`blur_behind`).
@@ -543,7 +562,7 @@ mod mac {
     use objc2::msg_send;
     use objc2::rc::{Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
-    use objc2_foundation::{NSPoint, NSRect};
+    use objc2_foundation::{NSPoint, NSRect, NSString};
 
     use super::{panel_position, Anchor, Area, MARGIN};
 
@@ -564,9 +583,34 @@ mod mac {
         AnyClass::get(c"NSGlassEffectView")
     }
 
-    /// Liquid Glass came with macOS 26.
-    pub fn liquid_glass() -> bool {
-        glass_class().is_some()
+    /// The accent color picked in Appearance; none while it is left on
+    /// Multicolor, the default, so the panel keeps its own blue.
+    pub unsafe fn accent() -> Option<(u8, u8, u8)> {
+        let defaults: Retained<AnyObject> =
+            msg_send![AnyClass::get(c"NSUserDefaults")?, standardUserDefaults];
+        let key = NSString::from_str("AppleAccentColor");
+        let picked: Option<Retained<AnyObject>> = msg_send![&*defaults, objectForKey: &*key];
+        picked?;
+        let color: Option<Retained<AnyObject>> =
+            msg_send![AnyClass::get(c"NSColor")?, controlAccentColor];
+        let srgb: Option<Retained<AnyObject>> =
+            msg_send![AnyClass::get(c"NSColorSpace")?, sRGBColorSpace];
+        let rgb: Option<Retained<AnyObject>> = msg_send![&*color?, colorUsingColorSpace: &*srgb?];
+        let rgb = rgb?;
+        let r: f64 = msg_send![&*rgb, redComponent];
+        let g: f64 = msg_send![&*rgb, greenComponent];
+        let b: f64 = msg_send![&*rgb, blueComponent];
+        let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        Some((byte(r), byte(g), byte(b)))
+    }
+
+    /// Reduce motion, in Accessibility, Display.
+    pub unsafe fn reduced_motion() -> bool {
+        let Some(cls) = AnyClass::get(c"NSWorkspace") else {
+            return false;
+        };
+        let workspace: Retained<AnyObject> = msg_send![cls, sharedWorkspace];
+        msg_send![&*workspace, accessibilityDisplayShouldReduceMotion]
     }
 
     unsafe fn window_of(view: *mut c_void) -> Option<Retained<AnyObject>> {

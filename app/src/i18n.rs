@@ -17,38 +17,32 @@ pub enum Lang {
 const NNBSP: &str = "\u{202F}";
 
 const EN: &[(&str, &str)] = &[
-    ("source.title", "Source"),
+    ("source.from", "Mirroring from"),
     ("source.group.output", "Output devices"),
     ("source.group.input", "Input devices"),
     ("source.disconnected", "Disconnected device"),
     ("source.desktop", "Default output"),
-    ("outputs.title", "Outputs"),
-    ("outputs.searching", "Looking for audio devices…"),
-    (
-        "outputs.none",
-        "No output device found. Plug one in and it will show up here.",
-    ),
-    (
-        "outputs.hint",
-        "Add the outputs that should play the source.",
-    ),
-    ("outputs.edit", "Edit"),
-    ("outputs.done", "Done"),
-    ("outputs.others.one", "{count} other device"),
-    ("outputs.others.other", "{count} other devices"),
-    ("outputs.show", "Show"),
-    ("outputs.hide", "Hide"),
+    ("outputs.add", "Add output"),
+    ("outputs.searching", "Searching…"),
+    ("outputs.available.one", "{count} available"),
+    ("outputs.available.other", "{count} available"),
+    ("outputs.noneAvailable", "None available"),
     ("output.add", "Add"),
-    ("output.remove", "Remove"),
+    ("output.remove", "Remove from outputs"),
     ("output.rename", "Rename"),
-    ("output.renameFailed", "The system refused the new name."),
+    ("output.renameFailed", "Name refused"),
     ("output.mute", "Mute"),
+    ("output.unmute", "Unmute"),
     ("output.muted", "Muted"),
+    ("output.reconnecting", "Reconnecting"),
+    ("output.sourceDevice", "Used as the source, it would echo"),
     (
         "output.echo",
         "This is the source device. Playing into it would echo endlessly.",
     ),
     ("device.default", "{name} (default)"),
+    ("device.defaultAlone", "Default device"),
+    ("device.defaultWith", "{adapter}, default"),
     ("state.idle", "Waiting for source"),
     ("state.starting", "Starting"),
     ("state.playing", "Playing"),
@@ -56,14 +50,19 @@ const EN: &[(&str, &str)] = &[
     ("state.blocked", "Skipped"),
     ("run.off", "Off"),
     ("run.sourceError", "Source unavailable"),
-    ("run.mirroring.one", "Mirroring to {count}"),
-    ("run.mirroring.other", "Mirroring to {count}"),
-    ("run.partial", "{playing} of {total} playing"),
+    ("run.none", "No output playing"),
+    ("run.playing.one", "{count} output playing"),
+    ("run.playing.other", "{count} outputs playing"),
+    ("run.partial", "{playing} of {total} outputs playing"),
     ("error.retrying", "{message}. Retrying."),
+    ("menu.more", "More"),
     ("autostart", "Start with system"),
-    ("update.restart", "Update"),
+    ("menu.restart", "Restart audio"),
+    ("menu.version", "Version {version}"),
+    ("update.upToDate", "Up to date"),
+    ("update.restart", "Restart to update"),
     ("update.installed", "Version {version} is installed"),
-    ("quit", "Quit"),
+    ("quit", "Quit Audio Mirror"),
     ("splash.checking", "Checking for updates…"),
     ("splash.downloading", "Downloading update…"),
     (
@@ -78,38 +77,35 @@ const EN: &[(&str, &str)] = &[
 ];
 
 const FR: &[(&str, &str)] = &[
-    ("source.title", "Source"),
+    ("source.from", "Diffusé depuis"),
     ("source.group.output", "Périphériques de sortie"),
     ("source.group.input", "Périphériques d’entrée"),
     ("source.disconnected", "Périphérique déconnecté"),
     ("source.desktop", "Sortie par défaut"),
-    ("outputs.title", "Sorties"),
-    ("outputs.searching", "Recherche des périphériques audio…"),
-    (
-        "outputs.none",
-        "Aucun périphérique de sortie trouvé. Branchez-en un et il apparaîtra ici.",
-    ),
-    (
-        "outputs.hint",
-        "Ajoutez les sorties qui doivent lire la source.",
-    ),
-    ("outputs.edit", "Modifier"),
-    ("outputs.done", "Terminé"),
-    ("outputs.others.one", "{count} autre périphérique"),
-    ("outputs.others.other", "{count} autres périphériques"),
-    ("outputs.show", "Afficher"),
-    ("outputs.hide", "Masquer"),
+    ("outputs.add", "Ajouter une sortie"),
+    ("outputs.searching", "Recherche…"),
+    ("outputs.available.one", "{count} disponible"),
+    ("outputs.available.other", "{count} disponibles"),
+    ("outputs.noneAvailable", "Aucune disponible"),
     ("output.add", "Ajouter"),
-    ("output.remove", "Retirer"),
+    ("output.remove", "Retirer des sorties"),
     ("output.rename", "Renommer"),
-    ("output.renameFailed", "Le système a refusé le nouveau nom."),
-    ("output.mute", "Couper"),
+    ("output.renameFailed", "Nom refusé"),
+    ("output.mute", "Couper le son"),
+    ("output.unmute", "Rétablir le son"),
     ("output.muted", "Son coupé"),
+    ("output.reconnecting", "Reconnexion"),
+    (
+        "output.sourceDevice",
+        "Utilisée comme source, elle ferait écho",
+    ),
     (
         "output.echo",
         "C’est le périphérique de la source. Y envoyer le son créerait un écho sans fin.",
     ),
     ("device.default", "{name} (par défaut)"),
+    ("device.defaultAlone", "Périphérique par défaut"),
+    ("device.defaultWith", "{adapter}, par défaut"),
     ("state.idle", "En attente de la source"),
     ("state.starting", "Démarrage"),
     ("state.playing", "En lecture"),
@@ -117,14 +113,19 @@ const FR: &[(&str, &str)] = &[
     ("state.blocked", "Ignorée"),
     ("run.off", "Arrêté"),
     ("run.sourceError", "Source indisponible"),
-    ("run.mirroring.one", "Diffusion sur {count} sortie"),
-    ("run.mirroring.other", "Diffusion sur {count} sorties"),
-    ("run.partial", "{playing} sur {total} en lecture"),
+    ("run.none", "Aucune sortie en lecture"),
+    ("run.playing.one", "{count} sortie en lecture"),
+    ("run.playing.other", "{count} sorties en lecture"),
+    ("run.partial", "{playing} sur {total} sorties en lecture"),
     ("error.retrying", "{message}. Nouvelle tentative."),
+    ("menu.more", "Plus"),
     ("autostart", "Lancer au démarrage"),
-    ("update.restart", "Mettre à jour"),
+    ("menu.restart", "Redémarrer l’audio"),
+    ("menu.version", "Version {version}"),
+    ("update.upToDate", "À jour"),
+    ("update.restart", "Redémarrer pour mettre à jour"),
     ("update.installed", "La version {version} est installée"),
-    ("quit", "Quitter"),
+    ("quit", "Quitter Audio Mirror"),
     ("splash.checking", "Recherche de mises à jour…"),
     ("splash.downloading", "Téléchargement de la mise à jour…"),
     (
@@ -387,15 +388,12 @@ mod tests {
 
     #[test]
     fn plurals_follow_each_language() {
-        assert_eq!(Lang::En.plural("outputs.others", 1, &[]), "1 other device");
-        assert_eq!(Lang::En.plural("outputs.others", 0, &[]), "0 other devices");
+        assert_eq!(Lang::En.plural("run.playing", 1, &[]), "1 output playing");
+        assert_eq!(Lang::En.plural("run.playing", 0, &[]), "0 outputs playing");
+        assert_eq!(Lang::Fr.plural("outputs.available", 0, &[]), "0 disponible");
         assert_eq!(
-            Lang::Fr.plural("outputs.others", 0, &[]),
-            "0 autre périphérique"
-        );
-        assert_eq!(
-            Lang::Fr.plural("run.mirroring", 2, &[]),
-            "Diffusion sur 2 sorties"
+            Lang::Fr.plural("run.playing", 2, &[]),
+            "2 sorties en lecture"
         );
     }
 

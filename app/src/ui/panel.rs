@@ -5,6 +5,12 @@
 //! The panel lives as long as the app: hiding the window keeps it, so the
 //! user's folding and edit mode stay as they left them.
 
+//! The panel's state and every change it makes: the source, one tile per
+//! output, and the popovers. `panel.slint` draws it; this module feeds it
+//! and answers its callbacks.
+//!
+//! The panel lives as long as the app: hiding the window keeps it.
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -19,17 +25,20 @@ use crate::config::AppConfig;
 use crate::i18n::Lang;
 use crate::state::AppState;
 
-use super::view::{self, Tone};
-use super::{MenuEntry, OtherRow, OutputRow, Panel, Texts};
+use super::view::{self, DeviceKind, Tone};
+use super::{Candidate, MenuEntry, OutputTile, Panel, Texts, ValueChar};
 
-/// Logical size of the panel window, as `panel.slint` draws it.
-pub const SIZE: (f64, f64) = (380.0, 560.0);
+/// Logical width of the panel; its height follows its content.
+pub const WIDTH: f64 = 380.0;
 /// How often the meters move while the panel is open: about one frame.
 const FRAME: Duration = Duration::from_millis(16);
 /// The engine is read every other frame, 30 times a second.
 const POLL_EVERY: u32 = 2;
-const MENU_ITEM: f32 = 26.0;
-const MENU_HEADER: f32 = 24.0;
+
+/// The panel's size in logical pixels, as `panel.slint` lays it out.
+pub fn size(ui: &Panel) -> (f64, f64) {
+    (WIDTH, f64::from(ui.get_panel_height()))
+}
 
 /// Settings changes, run one after the other off the UI thread: each one
 /// writes the settings file, which a roaming profile can make slow.
@@ -75,6 +84,37 @@ struct Entry {
     checked: bool,
 }
 
+/// What is open over the panel, anchored to what was clicked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Popover {
+    Source,
+    Add,
+    More,
+    /// An output's context menu.
+    Context(String),
+}
+
+impl Popover {
+    /// The value `Panel.popover` takes in `panel.slint`.
+    fn code(&self) -> i32 {
+        match self {
+            Popover::Source => 1,
+            Popover::Add => 2,
+            Popover::More => 3,
+            Popover::Context(_) => 4,
+        }
+    }
+}
+
+/// The items of the ⋯ menu and of the context menu, by index.
+const MORE_AUTOSTART: usize = 0;
+const MORE_RESTART: usize = 1;
+const MORE_VERSION: usize = 2;
+const MORE_QUIT: usize = 3;
+const CONTEXT_MUTE: usize = 0;
+const CONTEXT_RENAME: usize = 1;
+const CONTEXT_REMOVE: usize = 2;
+
 pub struct PanelState {
     ui: Panel,
     state: Arc<AppState>,
@@ -85,26 +125,27 @@ pub struct PanelState {
     status: Option<Status>,
     seen_revision: Option<u64>,
     autostart: bool,
-    editing: bool,
-    /// Whether the other devices are unfolded; `None` until the user says.
-    others_open: Option<bool>,
-    others_animate: bool,
     rename: Option<Rename>,
     rename_errors: HashMap<String, String>,
-    /// The focused item of the open source menu.
-    menu: Option<usize>,
+    popover: Option<Popover>,
+    /// The highlighted item of the open popover.
+    index: Option<usize>,
     source_meter: Meter,
     meters: HashMap<String, Meter>,
     /// When the meters last moved, to step them by the time elapsed.
     meters_at: Option<Instant>,
     ticks: u32,
     frames: Option<Timer>,
-    /// The ids and names of the rows the panel shows, in order.
-    shown: Vec<(String, String)>,
-    outputs: Rc<VecModel<OutputRow>>,
+    /// The ids of the tiles the panel shows, in order.
+    shown: Vec<String>,
+    /// Each tile's value, kept while it does not change, so a refresh does
+    /// not hand the panel a new model for the same text.
+    values: HashMap<String, (String, ModelRc<ValueChar>)>,
+    height: f32,
+    outputs: Rc<VecModel<OutputTile>>,
     levels: Rc<VecModel<f32>>,
-    others: Rc<VecModel<OtherRow>>,
-    menu_model: Rc<VecModel<MenuEntry>>,
+    candidates: Rc<VecModel<Candidate>>,
+    sources: Rc<VecModel<MenuEntry>>,
 }
 
 thread_local! {
@@ -130,28 +171,31 @@ pub fn create(state: Arc<AppState>) -> Result<Panel, slint::PlatformError> {
     let ui = Panel::new()?;
     let lang = state.lang;
     ui.set_texts(Texts {
-        source: lang.t("source.title").into(),
-        outputs: lang.t("outputs.title").into(),
-        edit: lang.t("outputs.edit").into(),
-        done: lang.t("outputs.done").into(),
+        mirroring_from: lang.t("source.from").into(),
+        add_output: lang.t("outputs.add").into(),
+        add: lang.t("output.add").into(),
+        mute: lang.t("output.mute").into(),
+        unmute: lang.t("output.unmute").into(),
         rename: lang.t("output.rename").into(),
         remove: lang.t("output.remove").into(),
-        add: lang.t("output.add").into(),
-        show: lang.t("outputs.show").into(),
-        hide: lang.t("outputs.hide").into(),
         autostart: lang.t("autostart").into(),
+        restart_audio: lang.t("menu.restart").into(),
+        version: lang
+            .tf("menu.version", &[("version", env!("CARGO_PKG_VERSION"))])
+            .into(),
+        up_to_date: lang.t("update.upToDate").into(),
+        restart_to_update: lang.t("update.restart").into(),
         quit: lang.t("quit").into(),
-        update: lang.t("update.restart").into(),
-        version: format!("v{}", env!("CARGO_PKG_VERSION")).into(),
+        more: lang.t("menu.more").into(),
     });
     let outputs = Rc::new(VecModel::default());
     let levels = Rc::new(VecModel::default());
-    let others = Rc::new(VecModel::default());
-    let menu_model = Rc::new(VecModel::default());
+    let candidates = Rc::new(VecModel::default());
+    let sources = Rc::new(VecModel::default());
     ui.set_outputs(ModelRc::from(outputs.clone()));
     ui.set_levels(ModelRc::from(levels.clone()));
-    ui.set_others(ModelRc::from(others.clone()));
-    ui.set_menu(ModelRc::from(menu_model.clone()));
+    ui.set_candidates(ModelRc::from(candidates.clone()));
+    ui.set_sources(ModelRc::from(sources.clone()));
     bind(&ui);
 
     let panel = PanelState {
@@ -164,22 +208,22 @@ pub fn create(state: Arc<AppState>) -> Result<Panel, slint::PlatformError> {
         status: None,
         seen_revision: None,
         autostart: false,
-        editing: false,
-        others_open: None,
-        others_animate: false,
         rename: None,
         rename_errors: HashMap::new(),
-        menu: None,
+        popover: None,
+        index: None,
         source_meter: Meter::default(),
         meters: HashMap::new(),
         meters_at: None,
         ticks: 0,
         frames: None,
         shown: Vec::new(),
+        values: HashMap::new(),
+        height: 0.0,
         outputs,
         levels,
-        others,
-        menu_model,
+        candidates,
+        sources,
     };
     PANEL.with(|cell| *cell.borrow_mut() = Some(panel));
     with(PanelState::refresh);
@@ -191,30 +235,6 @@ fn bind(ui: &Panel) {
     ui.on_hide_panel(|| {
         Timer::single_shot(Duration::ZERO, super::hide_panel);
     });
-    ui.on_quit(super::quit);
-    ui.on_relaunch(|| {
-        crate::updater::relaunch();
-        super::quit();
-    });
-    ui.on_toggle_edit(|| {
-        with(|p| {
-            p.editing = !p.editing;
-            if p.rename.is_some() {
-                p.end_rename(None);
-            }
-            p.refresh();
-        })
-    });
-    ui.on_toggle_others(|| {
-        with(|p| {
-            let open = p.others_open();
-            p.others_open = Some(!open);
-            p.others_animate = !open;
-            p.refresh();
-        })
-    });
-    ui.on_toggle_autostart(|| with(PanelState::toggle_autostart));
-    ui.on_set_enabled(|id, enabled| with(move |p| p.set_enabled(&id, enabled)));
     ui.on_toggle_mute(|id| with(move |p| p.toggle_mute(&id)));
     ui.on_fader(|id, value, persist| with(move |p| p.set_fader(&id, value, persist)));
     ui.on_step(|id, delta| {
@@ -223,7 +243,6 @@ fn bind(ui: &Panel) {
             p.set_fader(&id, fader, true);
         })
     });
-    ui.on_start_rename(|id| with(move |p| p.start_rename(&id)));
     ui.on_rename_done(|id, text, save| {
         with(move |p| {
             if p.rename.as_ref().is_some_and(|r| r.id == id.as_str()) {
@@ -231,18 +250,38 @@ fn bind(ui: &Panel) {
             }
         })
     });
-    ui.on_open_menu(|| with(PanelState::open_menu));
-    ui.on_close_menu(|| with(PanelState::close_menu));
-    ui.on_menu_move(|delta| with(move |p| p.menu_move(delta)));
-    ui.on_menu_hover(|index| {
+    ui.on_open_popover(|kind| {
         with(move |p| {
-            if p.menu.is_some() && p.menu != Some(index as usize) {
-                p.menu = Some(index as usize);
-                p.ui.set_menu_index(index);
+            let popover = match kind {
+                1 => Popover::Source,
+                2 => Popover::Add,
+                3 => Popover::More,
+                _ => return,
+            };
+            p.open(popover);
+        })
+    });
+    ui.on_open_context(|id| with(move |p| p.open(Popover::Context(id.to_string()))));
+    ui.on_close_popover(|| with(PanelState::close));
+    ui.on_popover_move(|delta| with(move |p| p.move_highlight(delta)));
+    ui.on_popover_hover(|index| {
+        with(move |p| {
+            let index = index as usize;
+            if p.popover.is_some()
+                && p.index != Some(index)
+                && p.selectable().get(index) == Some(&true)
+            {
+                p.index = Some(index);
+                p.ui.set_popover_index(index as i32);
             }
         })
     });
-    ui.on_menu_choose(|index| with(move |p| p.menu_choose(index as usize)));
+    ui.on_popover_choose(|index| with(move |p| p.choose(index as usize)));
+}
+
+fn relaunch() {
+    crate::updater::relaunch();
+    super::quit();
 }
 
 impl PanelState {
@@ -260,7 +299,8 @@ impl PanelState {
     pub fn closed(&mut self) {
         self.frames = None;
         self.meters_at = None;
-        self.menu = None;
+        self.popover = None;
+        self.index = None;
         if self.rename.is_some() {
             self.end_rename(None);
         }
@@ -297,12 +337,22 @@ impl PanelState {
         let Some(devices) = &self.devices else {
             return;
         };
-        if self
-            .rename
-            .as_ref()
-            .is_some_and(|r| !devices.outputs.iter().any(|o| o.id == r.id))
-        {
+        let here = |id: &str| devices.outputs.iter().any(|o| o.id == id);
+        if self.rename.as_ref().is_some_and(|r| !here(&r.id)) {
             self.rename = None;
+        }
+        if let Some(Popover::Context(id)) = &self.popover {
+            if !here(id) {
+                self.popover = None;
+                self.index = None;
+            }
+        }
+        // The list under the highlight changed.
+        if self
+            .index
+            .is_some_and(|i| self.selectable().get(i) != Some(&true))
+        {
+            self.index = None;
         }
     }
 
@@ -364,10 +414,11 @@ impl PanelState {
         let level = self.source_meter.level;
         if self.ui.get_source_level() != level {
             self.ui.set_source_level(level);
+            self.ui.set_run_level(level);
             self.ui
                 .set_source_db(view::format_db(self.lang, view::meter_db(level)).into());
         }
-        for (i, (id, _)) in self.shown.iter().enumerate() {
+        for (i, id) in self.shown.iter().enumerate() {
             let level = self.meters.get(id).map_or(0.0, |m| m.level);
             if self.levels.row_data(i) != Some(level) {
                 self.levels.set_row_data(i, level);
@@ -382,6 +433,13 @@ impl PanelState {
             .unwrap_or_default()
     }
 
+    fn candidates(&self) -> Vec<(OutputInfo, bool)> {
+        self.devices
+            .as_ref()
+            .map(|d| view::candidates(d, &self.config))
+            .unwrap_or_default()
+    }
+
     fn output_config(&self, id: &str) -> (f32, bool) {
         self.config
             .outputs
@@ -390,18 +448,14 @@ impl PanelState {
             .map_or((1.0, false), |o| (o.fader, o.muted))
     }
 
-    fn name_of(&self, id: &str) -> String {
+    fn device(&self, id: &str) -> Option<&OutputInfo> {
         self.devices
             .as_ref()
             .and_then(|d| d.outputs.iter().find(|o| o.id == id))
-            .map(|o| o.name.clone())
-            .unwrap_or_default()
     }
 
-    fn others_open(&self) -> bool {
-        let rows = self.rows();
-        let nothing_plays = view::split_outputs(&rows, &self.config).0.is_empty();
-        self.others_open.unwrap_or(nothing_plays)
+    fn name_of(&self, id: &str) -> String {
+        self.device(id).map(|o| o.name.clone()).unwrap_or_default()
     }
 
     /* Actions */
@@ -409,17 +463,9 @@ impl PanelState {
     fn set_enabled(&mut self, id: &str, enabled: bool) {
         let name = self.name_of(id);
         self.config.output_mut(id, &name).enabled = enabled;
-        if enabled {
-            // The list stays unfolded for the next one.
-            self.others_open.get_or_insert(true);
-        }
         let id = id.to_owned();
         self.worker
             .run(move |s| s.set_output_enabled(&id, &name, enabled));
-        let rows = self.rows();
-        if view::split_outputs(&rows, &self.config).0.is_empty() {
-            self.editing = false;
-        }
         self.refresh();
     }
 
@@ -501,14 +547,9 @@ impl PanelState {
             return;
         };
         self.rename_errors.remove(id);
-        // What the system keeps, such as the adapter in "Speakers (Realtek Audio)".
-        let suffix = dev
-            .name
-            .strip_prefix(description.as_str())
-            .map(|s| s.trim().to_owned())
-            .unwrap_or_default();
+        // The adapter, such as "Realtek Audio" in "Speakers (Realtek Audio)",
+        // is the system's: it stays on the second line.
         self.ui.set_rename_text(description.into());
-        self.ui.set_rename_suffix(suffix.into());
         self.rename = Some(Rename { id: id.to_owned() });
         self.refresh();
     }
@@ -553,7 +594,7 @@ impl PanelState {
         });
     }
 
-    /* Source menu */
+    /* Popovers */
 
     fn menu_entries(&self) -> Vec<Entry> {
         let lang = self.lang;
@@ -597,70 +638,162 @@ impl PanelState {
         entries
     }
 
-    fn open_menu(&mut self) {
-        let entries = self.menu_entries();
-        let at = entries
-            .iter()
-            .position(|e| e.checked)
-            .or_else(|| entries.iter().position(|e| e.id.is_some()));
-        if at.is_none() {
-            return;
+    /// Which items of the open popover can be highlighted and chosen.
+    fn selectable(&self) -> Vec<bool> {
+        match &self.popover {
+            None => Vec::new(),
+            Some(Popover::Source) => self.menu_entries().iter().map(|e| e.id.is_some()).collect(),
+            Some(Popover::Add) => self.candidates().iter().map(|(_, ok)| *ok).collect(),
+            Some(Popover::More) => {
+                let update = self.state.update_ready.lock().is_some();
+                vec![true, true, update, true]
+            }
+            Some(Popover::Context(id)) => {
+                let rename = self.device(id).is_some_and(|d| d.description.is_some());
+                vec![true, rename, true]
+            }
         }
-        self.menu = at;
+    }
+
+    fn open(&mut self, popover: Popover) {
+        if self.rename.is_some() {
+            self.end_rename(None);
+        }
+        // The source menu opens on the current source; the others open with
+        // nothing highlighted until the keys or the pointer move.
+        self.index = match popover {
+            Popover::Source => {
+                let entries = self.menu_entries();
+                entries
+                    .iter()
+                    .position(|e| e.checked)
+                    .or_else(|| entries.iter().position(|e| e.id.is_some()))
+            }
+            _ => None,
+        };
+        self.popover = Some(popover);
         self.refresh();
     }
 
-    fn close_menu(&mut self) {
-        if self.menu.take().is_some() {
+    fn close(&mut self) {
+        if self.popover.take().is_some() {
+            self.index = None;
             self.refresh();
-            self.ui.invoke_focus_picker();
+            self.ui.invoke_take_focus();
         }
     }
 
-    fn menu_move(&mut self, delta: i32) {
-        let Some(at) = self.menu else {
-            return;
-        };
-        let entries = self.menu_entries();
-        let items: Vec<usize> = (0..entries.len())
-            .filter(|&i| entries[i].id.is_some())
-            .collect();
+    fn move_highlight(&mut self, delta: i32) {
+        let selectable = self.selectable();
+        let items: Vec<usize> = (0..selectable.len()).filter(|&i| selectable[i]).collect();
         let Some(last) = items.len().checked_sub(1) else {
             return;
         };
-        let pos = items.iter().position(|&i| i == at).unwrap_or(0);
-        let next = (pos as i64 + i64::from(delta)).clamp(0, last as i64) as usize;
-        self.menu = Some(items[next]);
-        self.ui.set_menu_index(items[next] as i32);
+        let next = match self
+            .index
+            .and_then(|at| items.iter().position(|&i| i == at))
+        {
+            Some(pos) => (pos as i64 + i64::from(delta)).clamp(0, last as i64) as usize,
+            None if delta > 0 => 0,
+            None => last,
+        };
+        self.index = Some(items[next]);
+        self.ui.set_popover_index(items[next] as i32);
     }
 
-    fn menu_choose(&mut self, index: usize) {
-        let id = self
-            .menu_entries()
-            .into_iter()
-            .nth(index)
-            .and_then(|e| e.id);
-        let Some(id) = id else {
+    fn choose(&mut self, index: usize) {
+        let Some(popover) = self.popover.clone() else {
             return;
         };
-        self.close_menu();
-        self.choose_source(id);
+        if self.selectable().get(index) != Some(&true) {
+            return;
+        }
+        match popover {
+            Popover::Source => {
+                let id = self
+                    .menu_entries()
+                    .into_iter()
+                    .nth(index)
+                    .and_then(|e| e.id);
+                self.close();
+                if let Some(id) = id {
+                    self.choose_source(id);
+                }
+            }
+            Popover::Add => {
+                let id = self.candidates().get(index).map(|(o, _)| o.id.clone());
+                self.close();
+                if let Some(id) = id {
+                    self.set_enabled(&id, true);
+                }
+            }
+            Popover::More => match index {
+                MORE_AUTOSTART => {
+                    // The menu stays open to show the switch move.
+                    self.index = Some(index);
+                    self.toggle_autostart();
+                }
+                MORE_RESTART => {
+                    self.close();
+                    Timer::single_shot(Duration::ZERO, super::restart_audio);
+                }
+                MORE_VERSION => {
+                    self.close();
+                    Timer::single_shot(Duration::ZERO, relaunch);
+                }
+                MORE_QUIT => {
+                    self.close();
+                    Timer::single_shot(Duration::ZERO, super::quit);
+                }
+                _ => {}
+            },
+            Popover::Context(id) => {
+                self.close();
+                match index {
+                    CONTEXT_MUTE => self.toggle_mute(&id),
+                    CONTEXT_RENAME => self.start_rename(&id),
+                    CONTEXT_REMOVE => self.set_enabled(&id, false),
+                    _ => {}
+                }
+            }
+        }
     }
 
     /* Display */
 
+    /// The value model of a tile, the same one while its text is the same.
+    fn value_model(&mut self, id: &str, fader: f32) -> ModelRc<ValueChar> {
+        let text = view::fader_db(self.lang, fader);
+        if let Some((seen, model)) = self.values.get(id) {
+            if *seen == text {
+                return model.clone();
+            }
+        }
+        let chars: Vec<ValueChar> = view::value_chars(self.lang, fader)
+            .into_iter()
+            .map(|(text, tabular)| ValueChar {
+                text: text.into(),
+                tabular,
+            })
+            .collect();
+        let model = ModelRc::new(VecModel::from(chars));
+        self.values.insert(id.to_owned(), (text, model.clone()));
+        model
+    }
+
     /// Hands the window everything it shows.
     pub fn refresh(&mut self) {
         let lang = self.lang;
-        let ui = &self.ui;
         let rows = self.rows();
-        let (active, others) = self
+        let (active, _) = self
             .devices
             .as_ref()
             .map(|_| view::split_outputs(&rows, &self.config))
             .unwrap_or_default();
-        let live = self.status.as_ref().filter(|s| s.running);
+        let status = self.status.clone();
+        let live = status.as_ref().filter(|s| s.running);
         let (run_text, run_tone) = view::run_state(lang, live, &rows);
+        let ui = self.ui.clone_strong();
         ui.set_run_text(run_text.into());
         ui.set_run_tone(match run_tone {
             Tone::On => 0,
@@ -677,106 +810,113 @@ impl PanelState {
             .map(|e| e.label.clone())
             .unwrap_or_default();
         ui.set_source_label(label.into());
+        let source_failed = live.is_some_and(|s| s.source.state == audio::NodeState::Error);
         let source_error = live
-            .filter(|s| s.source.state == audio::NodeState::Error)
+            .filter(|_| source_failed)
             .map(|s| view::retrying(lang, s.source.message.as_ref()))
             .unwrap_or_default();
         ui.set_source_error(source_error.into());
+        ui.set_source_live(live.is_some() && !source_failed);
         ui.set_source_db(view::format_db(lang, view::meter_db(self.source_meter.level)).into());
 
-        // Outputs.
-        let empty = if self.devices.is_none() {
-            lang.t("outputs.searching")
-        } else if active.is_empty() && rows.is_empty() {
-            lang.t("outputs.none")
-        } else if active.is_empty() {
-            lang.t("outputs.hint")
-        } else {
-            ""
-        };
-        ui.set_empty_text(empty.into());
+        // One tile per output.
         let statuses: HashMap<&str, &audio::OutputStatus> = live
             .map(|s| s.outputs.iter().map(|o| (o.id.as_str(), o)).collect())
             .unwrap_or_default();
-        let new_rows: Vec<OutputRow> = active
-            .iter()
-            .map(|dev| {
-                let (fader, muted) = self.output_config(&dev.id);
-                let state =
-                    view::output_state(lang, statuses.get(dev.id.as_str()).copied(), true, muted);
-                let detail = [self.rename_errors.get(&dev.id).cloned(), Some(state.detail)]
-                    .into_iter()
-                    .flatten()
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                OutputRow {
-                    id: dev.id.as_str().into(),
-                    name: view::device_name(lang, dev).into(),
-                    state: state.label.into(),
-                    error: state.tone == Tone::Error,
-                    detail: detail.into(),
-                    fader,
-                    muted,
-                    db: view::fader_db(lang, fader).into(),
-                    can_rename: dev.description.is_some(),
-                }
-            })
-            .collect();
-        self.shown = active
-            .iter()
-            .map(|d| (d.id.clone(), d.name.clone()))
-            .collect();
-        sync(&self.outputs, new_rows);
+        let mut tiles = Vec::with_capacity(active.len());
+        for dev in &active {
+            let (fader, muted) = self.output_config(&dev.id);
+            let state =
+                view::output_state(lang, statuses.get(dev.id.as_str()).copied(), true, muted);
+            let (name, adapter) = view::tile_lines(lang, dev);
+            let rename_error = self.rename_errors.get(&dev.id).cloned();
+            let (note, note_error) = match (&rename_error, state.tone) {
+                (Some(e), _) => (e.clone(), true),
+                (None, Tone::Error) => (lang.t("output.reconnecting").to_owned(), false),
+                (None, _) => (adapter, false),
+            };
+            let detail = [rename_error, Some(state.detail)]
+                .into_iter()
+                .flatten()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            tiles.push(OutputTile {
+                id: dev.id.as_str().into(),
+                name: name.into(),
+                note: note.into(),
+                note_error,
+                state: state.label.into(),
+                tone: match state.tone {
+                    Tone::On => 0,
+                    Tone::Muted => 1,
+                    Tone::Error => 2,
+                },
+                glyph: match view::device_kind(&dev.name) {
+                    DeviceKind::Speaker => 0,
+                    DeviceKind::Headphones => 1,
+                    DeviceKind::Cable => 2,
+                    DeviceKind::Display => 3,
+                },
+                fader,
+                muted,
+                value: self.value_model(&dev.id, fader),
+                db: view::fader_db(lang, fader).into(),
+                detail: detail.into(),
+                can_rename: dev.description.is_some(),
+            });
+        }
+        self.values
+            .retain(|id, _| active.iter().any(|d| &d.id == id));
+        self.shown = active.iter().map(|d| d.id.clone()).collect();
+        sync_keyed(&self.outputs, tiles, |t| t.id.clone());
         let levels: Vec<f32> = self
             .shown
             .iter()
-            .map(|(id, _)| self.meters.get(id).map_or(0.0, |m| m.level))
+            .map(|id| self.meters.get(id).map_or(0.0, |m| m.level))
             .collect();
         sync(&self.levels, levels);
-        ui.set_editing(self.editing && !active.is_empty());
         ui.set_renaming_id(
             self.rename
                 .as_ref()
                 .map_or(SharedString::new(), |r| r.id.as_str().into()),
         );
 
-        // Other devices.
-        let open = self.others_open.unwrap_or(active.is_empty());
-        ui.set_others_label(lang.plural("outputs.others", others.len(), &[]).into());
-        ui.set_others_open(open);
-        ui.set_others_animate(self.others_animate);
+        // Add output.
+        let candidates = self.candidates();
+        let addable = candidates.iter().filter(|(_, ok)| *ok).count();
+        let available = if self.devices.is_none() {
+            lang.t("outputs.searching").to_owned()
+        } else if addable == 0 {
+            lang.t("outputs.noneAvailable").to_owned()
+        } else {
+            lang.plural("outputs.available", addable, &[])
+        };
+        ui.set_available(available.into());
         sync(
-            &self.others,
-            others
+            &self.candidates,
+            candidates
                 .iter()
-                .map(|d| OtherRow {
-                    id: d.id.as_str().into(),
-                    name: view::device_name(lang, d).into(),
+                .map(|(dev, ok)| {
+                    let (name, adapter) = view::tile_lines(lang, dev);
+                    Candidate {
+                        id: dev.id.as_str().into(),
+                        name: name.into(),
+                        note: if *ok {
+                            adapter
+                        } else {
+                            lang.t("output.sourceDevice").to_owned()
+                        }
+                        .into(),
+                        disabled: !ok,
+                    }
                 })
                 .collect(),
         );
 
-        // Menu.
-        let heights: Vec<f32> = entries
-            .iter()
-            .map(|e| {
-                if e.id.is_some() {
-                    MENU_ITEM
-                } else {
-                    MENU_HEADER
-                }
-            })
-            .collect();
-        let current = entries
-            .iter()
-            .position(|e| e.checked)
-            .or(self.menu)
-            .unwrap_or(0);
-        ui.set_menu_content(heights.iter().sum());
-        ui.set_menu_current(heights[..current.min(heights.len())].iter().sum());
+        // Source menu.
         sync(
-            &self.menu_model,
+            &self.sources,
             entries
                 .into_iter()
                 .map(|e| MenuEntry {
@@ -787,10 +927,22 @@ impl PanelState {
                 })
                 .collect(),
         );
-        ui.set_menu_index(self.menu.map_or(-1, |m| m as i32));
-        ui.set_menu_open(self.menu.is_some());
 
+        // Context menu.
+        if let Some(Popover::Context(id)) = &self.popover {
+            ui.set_context_muted(self.output_config(id).1);
+            ui.set_context_can_rename(self.device(id).is_some_and(|d| d.description.is_some()));
+        }
+        ui.set_popover(self.popover.as_ref().map_or(0, Popover::code));
+        ui.set_popover_index(self.index.map_or(-1, |i| i as i32));
         ui.set_autostart(self.autostart);
+
+        // The window follows its content.
+        let height = ui.get_panel_height();
+        if height != self.height {
+            self.height = height;
+            Timer::single_shot(Duration::ZERO, super::panel_resized);
+        }
     }
 }
 
@@ -805,6 +957,41 @@ fn sync<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
         if model.row_data(i).as_ref() != Some(&row) {
             model.set_row_data(i, row);
         }
+    }
+}
+
+/// [`sync`] for rows with an identity: a row added or removed is inserted or
+/// removed alone, so the others keep their elements (and their animations)
+/// rather than being drawn anew.
+fn sync_keyed<T: Clone + PartialEq + 'static>(
+    model: &VecModel<T>,
+    rows: Vec<T>,
+    key: impl Fn(&T) -> SharedString,
+) {
+    let wanted: Vec<SharedString> = rows.iter().map(&key).collect();
+    let mut i = 0;
+    while i < model.row_count() {
+        match model.row_data(i) {
+            Some(row) if wanted.contains(&key(&row)) => i += 1,
+            _ => {
+                model.remove(i);
+            }
+        }
+    }
+    let count = rows.len();
+    for (i, row) in rows.into_iter().enumerate() {
+        match model.row_data(i) {
+            Some(old) if key(&old) == key(&row) => {
+                if old != row {
+                    model.set_row_data(i, row);
+                }
+            }
+            _ => model.insert(i, row),
+        }
+    }
+    // Rows that changed places leave their old copies at the end.
+    while model.row_count() > count {
+        model.remove(count);
     }
 }
 
