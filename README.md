@@ -17,7 +17,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-    <img alt="The Audio Mirror panel: the default output is mirrored to headphones and a virtual cable, each with its own volume slider and mute button" src="docs/images/panel-light.png" width="380">
+    <img alt="The Audio Mirror panel: the default output is mirrored to headphones, a virtual cable and speakers, each a tile filled to its volume with a mute button, and an Add output tile" src="docs/images/panel-light.png" width="380">
   </picture>
 </p>
 
@@ -40,7 +40,7 @@ It sits in your tray. Pick a source, add the outputs that should play it, set ea
 ## What you get
 
 - **One source, any number of outputs.** Mirror your default output, a specific output device, or a microphone.
-- **A volume and a mute per output.** The slider follows OBS's volume curve, so it feels the same as the mixer you already know.
+- **A volume and a mute per output.** Each output is a tile that is its own volume control, on OBS's volume curve, so it feels the same as the mixer you already know.
 - **No echo, ever.** The device being captured cannot be picked as a destination, so the sound can never loop back into itself.
 - **Reconnects on its own.** Unplug your headset, plug it back in: the output resumes within a few seconds. Change your default output: the mirror follows.
 - **Lives in the tray.** No window to keep open. Closing the panel only hides it.
@@ -101,10 +101,10 @@ Most Linux trays do not report clicks on the icon itself: open the panel with **
 ## Getting started
 
 1. **Open the panel.** Left click the tray icon (on Linux, use **Open Audio Mirror** in its menu).
-2. **Pick a source.** Leave it on **Default output** to mirror everything your computer plays. The meter under the list moves when sound is coming in.
-3. **Add your outputs.** The devices that are not playing are folded under **other devices** at the bottom of the list: click **Show**, then **Add** next to the ones that should play the source. Mirroring starts as soon as one is added.
-4. **Set the volumes.** Drag each slider, or click the speaker button next to it to mute one output without touching the others.
-5. **Optional:** switch on **Start with system** at the bottom of the panel so the mirror is ready every time you log in.
+2. **Pick a source.** Leave it on **Default output** to mirror everything your computer plays: the card at the top says what is **Mirroring from**, and its meter moves when sound is coming in. Click it to choose another source.
+3. **Add your outputs.** Click the **Add output** tile, then **Add** next to each device that should play the source. Mirroring starts as soon as one is added.
+4. **Set the volumes.** Each output is a tile filled up to its volume: drag up or down anywhere on it. The round button in its corner mutes that output without touching the others.
+5. **Optional:** open the **⋯** menu at the top right and switch on **Start with system**, so the mirror is ready every time you log in.
 
 That's it. Click anywhere else or press <kbd>Esc</kbd> to hide the panel; the sound keeps flowing.
 
@@ -112,19 +112,19 @@ That's it. Click anywhere else or press <kbd>Esc</kbd> to hide the panel; the so
 
 ### Source
 
-The source is what gets mirrored. The list offers:
+The source is what gets mirrored. Click the **Mirroring from** card to choose it from:
 
 - **Default output**: whatever your computer is playing. If you switch your default output in the system settings, Audio Mirror follows.
 - **Output devices**: the sound of one specific output, even if it is not the default.
 - **Input devices**: a microphone, an interface input, or a capture card.
 
-The meter and the dB reading under the list show the level coming in. If the source device goes away, a message appears and Audio Mirror keeps trying to reopen it.
+The meter and the dB reading on the card show the level coming in. If the source device goes away, a message appears there and Audio Mirror keeps trying to reopen it.
 
 ### Outputs
 
-Each output you added has a volume slider with its own level meter and a mute button (or press <kbd>M</kbd> while it has the focus). Click **Edit** above the list to **Rename** an output, where the system allows it, or **Remove** it from the mirror; it then goes back under **other devices**. The device being captured is never listed, so the sound cannot loop back into itself. The top right corner of the panel sums everything up: **Off** when no output is on, **Mirroring to 2** when everything plays, **1 of 2 playing** when an output has a problem.
+Each output you added is a tile: its name, its adapter underneath, and its volume in dB, with the tile filled up to that volume. Drag up or down anywhere on the tile to change it, or click it and use the arrow keys; <kbd>M</kbd> mutes it, and so does the round button in its corner. Right click a tile (or press the menu key) to **Mute**, **Rename** it, where the system allows it, or **Remove from outputs**; it is then offered again under **Add output**. The device being captured is listed there but cannot be added, so the sound cannot loop back into itself. Under the name at the top, a line sums everything up: **Off** when no output is on, **3 outputs playing** when everything plays, **2 of 3 outputs playing** when one has a problem.
 
-On the right of each output, a word tells you what it is doing:
+At the top of each tile, a word tells you what the output is doing:
 
 | Label | Meaning |
 | --- | --- |
@@ -132,12 +132,12 @@ On the right of each output, a word tells you what it is doing:
 | Muted | Running, but silenced by its mute button. |
 | Starting | The device is being opened. |
 | Waiting for source | The output is ready, the source is not. |
-| Unavailable | The device could not be opened. The reason is shown underneath and Audio Mirror tries again every 3 seconds. |
+| Unavailable | The device could not be opened. Its second line reads **Reconnecting**: Audio Mirror tries again every 3 seconds, and the log says why it failed. |
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/output-states-dark.png">
-    <img alt="The panel with a disconnected monitor marked Unavailable, Device disconnected, Retrying, and two other devices folded under the outputs" src="docs/images/output-states-light.png" width="380">
+    <img alt="The panel with three outputs: headphones Playing, a virtual cable Unavailable and Reconnecting, speakers Muted" src="docs/images/output-states-light.png" width="380">
   </picture>
 </p>
 
@@ -147,13 +147,15 @@ Right click the tray icon for:
 
 - **Open Audio Mirror**: shows the panel.
 - **Restart audio**: closes and reopens every device. Handy after changing drivers or granting a permission.
-- **Quit**: stops mirroring and exits. The **Quit** button in the panel does the same.
+- **Quit**: stops mirroring and exits. **Quit Audio Mirror** in the panel's **⋯** menu does the same.
+
+The panel's **⋯** menu also has **Start with system**, **Restart audio** and the version you run.
 
 ### Updates
 
 Each time Audio Mirror starts, including at login, a small window checks for a new version before anything else. If there is one, it is downloaded, its signature verified, installed, and the app restarts into it; otherwise (or without network) the app starts right away.
 
-While the app runs, it checks again every few hours. A version found then is installed in the background, and an **Update** button appears in the top right corner of the panel. Nothing changes until you click it or the app next starts.
+While the app runs, it checks again every few hours. A version found then is installed in the background, and a dot appears on the panel's **⋯** button: the menu then offers **Restart to update**. Nothing changes until you click it or the app next starts.
 
 ## Common setups
 
@@ -163,18 +165,18 @@ While the app runs, it checks again every few hours. A version found then is ins
 
 **Share one microphone with two devices.** Source: your microphone, under **Input devices**. Outputs: the devices that need it, for example a virtual cable for a call and a recorder.
 
-**Play the same sound in two rooms.** Source: **Default output**. Outputs: the speakers in each room, balanced with the sliders.
+**Play the same sound in two rooms.** Source: **Default output**. Outputs: the speakers in each room, balanced with their tiles.
 
 ## Troubleshooting
 
-**The meter under the source does not move.**
+**The meter on the source card does not move.**
 Make sure something is playing on the device you picked. On macOS, check that Audio Mirror is allowed under **Screen Recording** (for the default output) or **Microphone** (for inputs), then use **Restart audio**.
 
 **An output says "Unavailable".**
-Read the reason under it. The device may be unplugged, turned off, or held in exclusive mode by another app (on Windows, see **Sound settings > device properties > Advanced**). Audio Mirror retries every 3 seconds, so fixing the cause is enough.
+The log file (below) says why. The device may be unplugged, turned off, or held in exclusive mode by another app (on Windows, see **Sound settings > device properties > Advanced**). Audio Mirror retries every 3 seconds, so fixing the cause is enough.
 
-**An output is missing from the list.**
-If it is the device being captured, it is left out on purpose: choose another source if you want to play on it. An output you added that is unplugged disappears from the list and comes back by itself, with its volume and mute, when you plug it in.
+**An output is missing.**
+If it is the device being captured, it cannot be added, on purpose: choose another source if you want to play on it. An output you added that is unplugged disappears from the panel and comes back by itself, with its volume and mute, when you plug it in.
 
 **I hear an echo or a doubled sound.**
 You are probably hearing the same audio twice: once from the system and once from the mirror, on two devices that are both in your ears. Mute one of them in Audio Mirror, or pick a source that is not already playing in your headphones.
@@ -203,7 +205,7 @@ Settings are saved in a `config.json` file:
 | macOS | `~/Library/Application Support/io.github.alegzandr.audiomirror` |
 | Linux | `~/.config/io.github.alegzandr.audiomirror` |
 
-To uninstall, turn off **Start with system** in the panel, quit the app, then delete the executable (or the app on macOS) and the folder above.
+To uninstall, turn off **Start with system** in the panel's **⋯** menu, quit the app, then delete the executable (or the app on macOS) and the folder above.
 
 ## How it works
 
@@ -219,7 +221,7 @@ The audio engine is a port of OBS Studio's desktop audio capture and audio monit
 Shared by all platforms, as in libobs:
 
 - Each source is converted to 48 kHz stereo float (`process_audio`), then handed to the monitors on the capture thread (`source_signal_audio_data`).
-- Each monitor converts to its device format with FFmpeg's libswresample, using OBS's settings and mono upmix matrix, then applies its volume. The slider uses OBS's logarithmic fader curve.
+- Each monitor converts to its device format with FFmpeg's libswresample, using OBS's settings and mono upmix matrix, then applies its volume, set on OBS's logarithmic fader curve.
 - Each monitor follows its device's clock. Two devices never count time exactly alike (tens of ppm apart on real hardware), so an output slowly fills up or runs dry. Each monitor reads how much audio its device still has to play from the device clock (`IAudioClock`, the Pulse stream latency, the AudioQueue sample time) and moves its resampler's ratio by a few ppm (`swr_set_compensation`) to keep that amount steady. The correction is at most 1000 ppm, under two cents of pitch, and is logged every 10 minutes.
 - Each monitor caps its backlog at 400 ms, as a safety net: an output that stalls, a device asleep for instance, loses the oldest audio instead of playing further and further behind. Dropped frames are logged on powers of two.
 - Every status message carries a stable code as well as OBS's English wording, so the panel translates it by code and falls back to that wording for a message it does not know.

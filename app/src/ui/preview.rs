@@ -2,7 +2,8 @@
 //! renderer, no window and no engine, to look at the layout:
 //! `cargo test --manifest-path app/Cargo.toml preview -- --ignored`, then
 //! open `target/preview-*.png`. A flat backdrop stands in for the desktop
-//! behind the rounded corners.
+//! behind the rounded corners. It also draws the README's pictures, in
+//! both themes, to `docs/images`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,6 +14,7 @@ use slint::platform::software_renderer::{
 use slint::platform::{Platform as SlintPlatform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel};
 
+use super::generated::Palette;
 use super::{Candidate, MenuEntry, OutputTile, Panel, Platform, Splash, Texts};
 
 struct Headless(Rc<MinimalSoftwareWindow>);
@@ -28,6 +30,26 @@ const SCALE: f32 = 2.0;
 const BACKDROP: [u8; 3] = [168, 176, 190];
 
 fn render(window: &MinimalSoftwareWindow, size: (u32, u32), path: &str) {
+    draw(window, size, path, Some(BACKDROP));
+}
+
+/// The README's pictures: transparent around the rounded corners, so they
+/// sit on GitHub's light and dark pages alike, in both themes.
+fn render_docs(window: &MinimalSoftwareWindow, ui: &Panel, name: &str) {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/images");
+    let size = panel_size(ui);
+    for (scheme, theme) in [
+        (slint::language::ColorScheme::Dark, "dark"),
+        (slint::language::ColorScheme::Light, "light"),
+    ] {
+        ui.global::<Palette>().set_color_scheme(scheme);
+        draw(window, size, &format!("{dir}/{name}-{theme}.png"), None);
+    }
+    ui.global::<Palette>()
+        .set_color_scheme(slint::language::ColorScheme::Unknown);
+}
+
+fn draw(window: &MinimalSoftwareWindow, size: (u32, u32), path: &str, backdrop: Option<[u8; 3]>) {
     let (w, h) = (
         (size.0 as f32 * SCALE) as u32,
         (size.1 as f32 * SCALE) as u32,
@@ -40,12 +62,25 @@ fn render(window: &MinimalSoftwareWindow, size: (u32, u32), path: &str) {
     });
     let mut out = image::RgbaImage::new(w, h);
     for (px, c) in out.pixels_mut().zip(&buffer) {
+        let Some(backdrop) = backdrop else {
+            // Premultiplied to straight alpha.
+            let a = u32::from(c.alpha);
+            let un = |v: u8| {
+                if a == 0 {
+                    0
+                } else {
+                    (u32::from(v) * 255 / a).min(255) as u8
+                }
+            };
+            *px = image::Rgba([un(c.red), un(c.green), un(c.blue), c.alpha]);
+            continue;
+        };
         let a = u32::from(c.alpha);
         let mix = |v: u8, b: u8| (u32::from(v) + u32::from(b) * (255 - a) / 255).min(255) as u8;
         *px = image::Rgba([
-            mix(c.red, BACKDROP[0]),
-            mix(c.green, BACKDROP[1]),
-            mix(c.blue, BACKDROP[2]),
+            mix(c.red, backdrop[0]),
+            mix(c.green, backdrop[1]),
+            mix(c.blue, backdrop[2]),
             255,
         ]);
     }
@@ -217,6 +252,7 @@ fn preview() {
     let size = panel_size(&ui);
     assert_eq!(size, (380, 494), "three outputs and the Add tile");
     render(&window, size, &format!("{dir}/preview-panel.png"));
+    render_docs(&window, &ui, "panel");
 
     // Dragging the first tile up raises its volume from where it was; the
     // release saves it.
@@ -351,6 +387,48 @@ fn preview() {
         panel_size(&ui),
         &format!("{dir}/preview-rename.png"),
     );
+
+    // The README's states: playing, unavailable and muted side by side.
+    let mut down = tile(
+        "b",
+        "CABLE Input",
+        "Reconnecting",
+        "Unavailable",
+        2,
+        2,
+        0.7,
+        "\u{2212}8.3",
+    );
+    down.detail = text("Device disconnected. Retrying.");
+    let mut quiet = tile(
+        "c",
+        "Speakers",
+        "Realtek Audio",
+        "Muted",
+        1,
+        0,
+        0.55,
+        "\u{2212}14.6",
+    );
+    quiet.muted = true;
+    ui.set_outputs(ModelRc::new(VecModel::from(vec![
+        tile(
+            "a",
+            "Headphones",
+            "Arctis GameBuds",
+            "Playing",
+            0,
+            1,
+            0.8,
+            "\u{2212}4.1",
+        ),
+        down,
+        quiet,
+    ])));
+    ui.set_levels(ModelRc::new(VecModel::from(vec![0.55f32, 0.0, 0.0])));
+    ui.set_renaming_id(text(""));
+    ui.set_run_text(text("1 of 3 outputs playing"));
+    render_docs(&window, &ui, "output-states");
     ui.hide().expect("hide");
 
     let splash = Splash::new().expect("splash");

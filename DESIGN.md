@@ -176,7 +176,7 @@ With reduced motion on in the system, every duration is zero.
 
 - Every token lives in the `Theme` global of `app/src/ui/panel.slint`, with the front matter's values; what the system gives (radius, accent, reduced motion) in `Platform`. Two states the front matter does not list: `control-pressed` (a pressed control) and `menu-shadow`. A new color goes there first, never inline.
 - Every duration comes from `Theme` (`spring`, `snap`, `fade`, `press`), so reduced motion stops all of it.
-- The look is checked by `cargo test --manifest-path app/Cargo.toml preview -- --ignored`, which renders the panel, each popover, a rename and the splash to `app/target/preview-*.png` and drives the tiles with the pointer and the keys. It also asserts the 494 px height.
+- The look is checked by `cargo test --manifest-path app/Cargo.toml preview -- --ignored`, which renders the panel, each popover, a rename and the splash to `app/target/preview-*.png` and drives the tiles with the pointer and the keys. It also asserts the 494 px height, and draws the README's pictures in both themes to `docs/images`: run it after any visual change so they never show an old design.
 - Tiles are keyed by device id (`sync_keyed` in `panel.rs`): adding or removing an output never redraws the others.
 
 ## Do's and Don'ts
