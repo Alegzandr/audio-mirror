@@ -1,8 +1,8 @@
 //! Draws the panel and the splash into pictures with Slint's software
 //! renderer, no window and no engine, to look at the layout:
 //! `cargo test --manifest-path app/Cargo.toml preview -- --ignored`, then
-//! open `target/preview-*.png`. The system glass is not there; a flat
-//! backdrop stands in for it.
+//! open `target/preview-*.png`. A flat backdrop stands in for the desktop
+//! behind the rounded corners.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,7 +13,7 @@ use slint::platform::software_renderer::{
 use slint::platform::{Platform as SlintPlatform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel};
 
-use super::{MenuEntry, OtherRow, OutputRow, Panel, Platform, Splash, Texts};
+use super::{Candidate, MenuEntry, OutputTile, Panel, Platform, Splash, Texts};
 
 struct Headless(Rc<MinimalSoftwareWindow>);
 
@@ -24,7 +24,7 @@ impl SlintPlatform for Headless {
 }
 
 const SCALE: f32 = 2.0;
-/// Stands in for the wallpaper seen through the glass.
+/// Stands in for the desktop behind the window's corners.
 const BACKDROP: [u8; 3] = [168, 176, 190];
 
 fn render(window: &MinimalSoftwareWindow, size: (u32, u32), path: &str) {
@@ -56,18 +56,36 @@ fn text(s: &str) -> slint::SharedString {
     s.into()
 }
 
-fn row(id: &str, name: &str, state: &str, fader: f32, muted: bool, db: &str) -> OutputRow {
-    OutputRow {
+#[allow(clippy::too_many_arguments)]
+fn tile(
+    id: &str,
+    name: &str,
+    note: &str,
+    state: &str,
+    tone: i32,
+    glyph: i32,
+    fader: f32,
+    db: &str,
+) -> OutputTile {
+    OutputTile {
         id: text(id),
         name: text(name),
+        note: text(note),
+        note_error: false,
         state: text(state),
-        error: false,
-        detail: text(""),
+        tone,
+        glyph,
         fader,
-        muted,
-        db: text(db),
+        muted: false,
+        value: text(db),
+        db: text(&format!("{db} dB")),
+        detail: text(""),
         can_rename: true,
     }
+}
+
+fn panel_size(ui: &Panel) -> (u32, u32) {
+    (380, ui.get_panel_height().round() as u32)
 }
 
 #[test]
@@ -81,126 +99,88 @@ fn preview() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/target");
 
     let ui = Panel::new().expect("panel");
-    let platform = ui.global::<Platform>();
-    platform.set_glass(1);
-    platform.set_radius(8.0);
-    platform.set_font_family(text("Inter Variable"));
+    // Motion off, so each picture shows where the animations end.
+    ui.global::<Platform>().set_reduced_motion(true);
     ui.set_texts(Texts {
-        source: text("Source"),
-        outputs: text("Outputs"),
-        edit: text("Edit"),
-        done: text("Done"),
-        rename: text("Rename"),
-        remove: text("Remove"),
+        mirroring_from: text("Mirroring from"),
+        add_output: text("Add output"),
         add: text("Add"),
-        show: text("Show"),
-        hide: text("Hide"),
+        mute: text("Mute"),
+        unmute: text("Unmute"),
+        rename: text("Rename"),
+        remove: text("Remove from outputs"),
         autostart: text("Start with system"),
-        quit: text("Quit"),
-        update: text("Update"),
-        version: text("v0.6.0"),
+        restart_audio: text("Restart audio"),
+        version: text("Version 0.7.0"),
+        up_to_date: text("Up to date"),
+        restart_to_update: text("Restart to update"),
+        quit: text("Quit Audio Mirror"),
+        more: text("More"),
     });
-    ui.set_run_text(text("1 of 2 playing"));
+    ui.set_run_text(text("2 of 3 outputs playing"));
+    ui.set_run_tone(0);
+    ui.set_run_level(0.62);
     ui.set_source_label(text("Default output (Speakers) (default)"));
     ui.set_source_level(0.62);
+    ui.set_source_live(true);
     ui.set_source_db(text("\u{2212}22.8 dB"));
-    let mut failing = row(
-        "b",
-        "Headphones (Arctis GameBuds)",
-        "Unavailable",
-        0.4,
-        false,
-        "\u{2212}31.2 dB",
+    let mut muted = tile(
+        "c",
+        "Speakers",
+        "Realtek Audio",
+        "Muted",
+        1,
+        0,
+        0.55,
+        "\u{2212}14.6",
     );
-    failing.error = true;
-    failing.detail = text("Device disconnected. Retrying.");
+    muted.muted = true;
     ui.set_outputs(ModelRc::new(VecModel::from(vec![
-        row(
+        tile(
             "a",
-            "CABLE Input (VB-Audio Virtual Cable)",
+            "Headphones",
+            "Arctis GameBuds",
             "Playing",
+            0,
+            1,
             0.8,
-            false,
-            "\u{2212}4.1 dB",
+            "\u{2212}4.1",
         ),
-        failing,
+        tile(
+            "b",
+            "CABLE Input",
+            "VB-Audio Virtual Cable",
+            "Playing",
+            0,
+            2,
+            1.0,
+            "0.0",
+        ),
+        muted,
     ])));
-    ui.set_levels(ModelRc::new(VecModel::from(vec![0.55f32, 0.0])));
-    ui.set_others(ModelRc::new(VecModel::from(vec![
-        OtherRow {
-            id: text("c"),
-            name: text("Speakers (Realtek Audio)"),
-        },
-        OtherRow {
+    ui.set_levels(ModelRc::new(VecModel::from(vec![0.55f32, 0.7, 0.0])));
+    ui.set_available(text("2 available"));
+    ui.set_candidates(ModelRc::new(VecModel::from(vec![
+        Candidate {
             id: text("d"),
-            name: text("LG HDR 4K (NVIDIA High Definition Audio)"),
+            name: text("LG HDR 4K"),
+            note: text("NVIDIA High Definition Audio"),
+            disabled: false,
+        },
+        Candidate {
+            id: text("e"),
+            name: text("Studio Display"),
+            note: text(""),
+            disabled: false,
+        },
+        Candidate {
+            id: text("s"),
+            name: text("Speakers"),
+            note: text("Used as the source, it would echo"),
+            disabled: true,
         },
     ])));
-    ui.set_others_label(text("2 other devices"));
-    ui.set_others_open(true);
-    ui.set_autostart(true);
-    ui.show().expect("show");
-    render(&window, (380, 560), &format!("{dir}/preview-panel.png"));
-
-    // Dragging the first volume capsule reports the position under the
-    // pointer, and the release saves it.
-    let faders = Rc::new(RefCell::new(Vec::new()));
-    let seen = faders.clone();
-    ui.on_fader(move |id, value, persist| seen.borrow_mut().push((id.to_string(), value, persist)));
-    let at = |x: f32, y: f32| LogicalPosition::new(x, y);
-    window.dispatch_event(WindowEvent::PointerPressed {
-        position: at(40.0, 251.0),
-        button: PointerEventButton::Left,
-    });
-    window.dispatch_event(WindowEvent::PointerMoved {
-        position: at(135.0, 251.0),
-    });
-    window.dispatch_event(WindowEvent::PointerMoved {
-        position: at(400.0, 251.0),
-    });
-    window.dispatch_event(WindowEvent::PointerReleased {
-        position: at(400.0, 251.0),
-        button: PointerEventButton::Left,
-    });
-    {
-        let got = faders.borrow();
-        assert!(got.len() >= 3, "fader events: {got:?}");
-        let (id, first, persist) = &got[0];
-        assert_eq!((id.as_str(), *persist), ("a", false));
-        assert!(*first < 0.01, "pressed at the start: {first}");
-        let (_, middle, _) = &got[1];
-        assert!(*middle > 0.3 && *middle < 0.7, "dragged midway: {got:?}");
-        let (_, last, persist) = got.last().unwrap();
-        assert!(
-            *persist && (*last - 1.0).abs() < 1e-6,
-            "released past the end: {got:?}"
-        );
-    }
-
-    // The mute button, then Escape on the focused panel.
-    let mutes = Rc::new(RefCell::new(Vec::new()));
-    let seen = mutes.clone();
-    ui.on_toggle_mute(move |id| seen.borrow_mut().push(id.to_string()));
-    let hides = Rc::new(RefCell::new(0));
-    let seen = hides.clone();
-    ui.on_hide_panel(move || *seen.borrow_mut() += 1);
-    window.dispatch_event(WindowEvent::PointerPressed {
-        position: at(340.0, 255.0),
-        button: PointerEventButton::Left,
-    });
-    window.dispatch_event(WindowEvent::PointerReleased {
-        position: at(340.0, 255.0),
-        button: PointerEventButton::Left,
-    });
-    assert_eq!(*mutes.borrow(), ["a"]);
-    ui.invoke_take_focus();
-    window.dispatch_event(WindowEvent::KeyPressed {
-        text: slint::platform::Key::Escape.into(),
-    });
-    assert_eq!(*hides.borrow(), 1);
-
-    // The source menu, open.
-    ui.set_menu(ModelRc::new(VecModel::from(vec![
+    ui.set_sources(ModelRc::new(VecModel::from(vec![
         MenuEntry {
             id: text("desktop"),
             label: text("Default output (Speakers) (default)"),
@@ -219,20 +199,158 @@ fn preview() {
             header: false,
             checked: false,
         },
+        MenuEntry {
+            id: text(""),
+            label: text("Input devices"),
+            header: true,
+            checked: false,
+        },
+        MenuEntry {
+            id: text("input:mic"),
+            label: text("Microphone (Shure MV7)"),
+            header: false,
+            checked: false,
+        },
     ])));
-    ui.set_menu_content(26.0 * 2.0 + 24.0);
-    ui.set_menu_current(0.0);
-    ui.set_menu_index(2);
-    ui.set_menu_open(true);
-    render(&window, (380, 560), &format!("{dir}/preview-menu.png"));
-    ui.set_menu_open(false);
+    ui.set_autostart(true);
+    ui.show().expect("show");
+    let size = panel_size(&ui);
+    assert_eq!(size, (380, 494), "three outputs and the Add tile");
+    render(&window, size, &format!("{dir}/preview-panel.png"));
 
-    // Edit mode, one output being renamed.
-    ui.set_editing(true);
+    // Dragging the first tile up raises its volume from where it was; the
+    // release saves it.
+    let faders = Rc::new(RefCell::new(Vec::new()));
+    let seen = faders.clone();
+    ui.on_fader(move |id, value, persist| seen.borrow_mut().push((id.to_string(), value, persist)));
+    let at = |x: f32, y: f32| LogicalPosition::new(x, y);
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: at(60.0, 280.0),
+        button: PointerEventButton::Left,
+    });
+    window.dispatch_event(WindowEvent::PointerMoved {
+        position: at(60.0, 270.0),
+    });
+    window.dispatch_event(WindowEvent::PointerMoved {
+        position: at(60.0, 100.0),
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: at(60.0, 100.0),
+        button: PointerEventButton::Left,
+    });
+    {
+        let got = faders.borrow();
+        assert!(got.len() >= 3, "fader events: {got:?}");
+        let (id, first, persist) = &got[0];
+        assert_eq!((id.as_str(), *persist), ("a", false));
+        assert!(
+            (*first - (0.8 + 10.0 / 164.0)).abs() < 0.01,
+            "relative: {first}"
+        );
+        let (_, last, persist) = got.last().unwrap();
+        assert!(*persist && (*last - 1.0).abs() < 1e-6, "clamped: {got:?}");
+    }
+
+    // A click that does not move leaves the volume alone.
+    faders.borrow_mut().clear();
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: at(260.0, 280.0),
+        button: PointerEventButton::Left,
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: at(260.0, 280.0),
+        button: PointerEventButton::Left,
+    });
+    assert!(faders.borrow().is_empty());
+
+    // The mute button of the first tile, then a right click on the second.
+    let mutes = Rc::new(RefCell::new(Vec::new()));
+    let seen = mutes.clone();
+    ui.on_toggle_mute(move |id| seen.borrow_mut().push(id.to_string()));
+    let contexts = Rc::new(RefCell::new(Vec::new()));
+    let seen = contexts.clone();
+    ui.on_open_context(move |id| seen.borrow_mut().push(id.to_string()));
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: at(155.0, 174.0),
+        button: PointerEventButton::Left,
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: at(155.0, 174.0),
+        button: PointerEventButton::Left,
+    });
+    assert_eq!(*mutes.borrow(), ["a"]);
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: at(250.0, 240.0),
+        button: PointerEventButton::Right,
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: at(250.0, 240.0),
+        button: PointerEventButton::Right,
+    });
+    assert_eq!(*contexts.borrow(), ["b"]);
+    assert_eq!(
+        (ui.get_context_x(), ui.get_context_y()),
+        (250.0, 240.0),
+        "the menu opens at the pointer"
+    );
+
+    // Escape on the focused panel hides it.
+    let hides = Rc::new(RefCell::new(0));
+    let seen = hides.clone();
+    ui.on_hide_panel(move || *seen.borrow_mut() += 1);
+    ui.invoke_take_focus();
+    window.dispatch_event(WindowEvent::KeyPressed {
+        text: slint::platform::Key::Escape.into(),
+    });
+    assert_eq!(*hides.borrow(), 1);
+
+    // Each popover, open.
+    ui.set_context_can_rename(true);
+    for (code, index, name) in [
+        (1, 0, "source"),
+        (2, 0, "add"),
+        (3, 1, "more"),
+        (4, 0, "context"),
+    ] {
+        ui.set_popover(code);
+        ui.set_popover_index(index);
+        render(&window, size, &format!("{dir}/preview-{name}.png"));
+        ui.set_popover(0);
+    }
+
+    // An output being renamed, another unavailable.
+    let mut down = tile(
+        "b",
+        "CABLE Input",
+        "Reconnecting",
+        "Unavailable",
+        2,
+        2,
+        1.0,
+        "0.0",
+    );
+    down.detail = text("Device disconnected. Retrying.");
+    ui.set_outputs(ModelRc::new(VecModel::from(vec![
+        tile(
+            "a",
+            "Headphones",
+            "Arctis GameBuds",
+            "Playing",
+            0,
+            1,
+            0.8,
+            "\u{2212}4.1",
+        ),
+        down,
+    ])));
     ui.set_renaming_id(text("a"));
-    ui.set_rename_text(text("CABLE Input"));
-    ui.set_rename_suffix(text("(VB-Audio Virtual Cable)"));
-    render(&window, (380, 560), &format!("{dir}/preview-edit.png"));
+    ui.set_rename_text(text("Headphones"));
+    ui.set_run_text(text("1 of 2 outputs playing"));
+    render(
+        &window,
+        panel_size(&ui),
+        &format!("{dir}/preview-rename.png"),
+    );
     ui.hide().expect("hide");
 
     let splash = Splash::new().expect("splash");

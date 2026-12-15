@@ -28,7 +28,7 @@ use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
 use crate::state::AppState;
 use crate::updater::{self, Stage, Updater};
 
-pub(crate) use generated::{MenuEntry, OtherRow, OutputRow, Panel, Platform, Splash, Texts};
+pub(crate) use generated::{Candidate, MenuEntry, OutputTile, Panel, Platform, Splash, Texts};
 use native::{Anchor, NativeWindow};
 
 /// What reaches the UI from outside it: the tray, a second launch.
@@ -71,6 +71,9 @@ struct Shell {
     showing: u64,
     /// While the panel shows, on Windows: see [`watch_outside_click`].
     outside: Option<Timer>,
+    /// Where the panel was last placed from, to place it again when its
+    /// content makes it grow or shrink.
+    anchor: Option<Anchor>,
 }
 
 thread_local! {
@@ -145,6 +148,7 @@ pub fn run(
             started: false,
             showing: 0,
             outside: None,
+            anchor: None,
         })
     });
 
@@ -176,28 +180,21 @@ pub fn run(
     SHELL.with(|cell| cell.borrow_mut().take());
 }
 
-/// Every window stays off the taskbar and out of Alt+Tab. On Windows it is
-/// rounded, and the panel's Acrylic is asked for as it is created
-/// (`native::system_backdrop`).
+/// Every window stays off the taskbar and out of Alt+Tab, and on Windows 11
+/// is rounded and shadowed by the system.
 fn window_attributes(
     attributes: winit::window::WindowAttributes,
 ) -> winit::window::WindowAttributes {
     #[cfg(windows)]
     {
-        use winit::platform::windows::{
-            BackdropType, CornerPreference, WindowAttributesExtWindows,
-        };
-        let mut attributes = attributes
+        use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
+        let attributes = attributes
             .with_skip_taskbar(true)
             .with_corner_preference(CornerPreference::Round)
             .with_undecorated_shadow(true);
-        if let Some(owner) = native::owner() {
-            attributes = attributes.with_owner_window(owner);
-        }
-        if native::system_backdrop() {
-            attributes.with_system_backdrop(BackdropType::TransientWindow)
-        } else {
-            attributes
+        match native::owner() {
+            Some(owner) => attributes.with_owner_window(owner),
+            None => attributes,
         }
     }
     #[cfg(not(windows))]
@@ -206,25 +203,19 @@ fn window_attributes(
     }
 }
 
-/// What the system gives the panel: its material, font and radius.
+/// Radius of the panel's window: Windows rounds undecorated windows
+/// itself, with a smaller one.
+const RADIUS: f64 = if cfg!(windows) { 8.0 } else { 14.0 };
+
+/// What the system gives the panel: its radius, accent color and motion
+/// setting.
 fn set_platform(platform: Platform) {
-    let glass = native::glass();
-    platform.set_glass(glass.code());
-    platform.set_radius(if cfg!(windows) { 8.0 } else { 18.0 });
-    if cfg!(target_os = "macos") {
-        // SF Pro, left to the system, with its own weights.
-        platform.set_font_family("".into());
-        platform.set_regular(400);
-        platform.set_medium(500);
-        platform.set_semibold(600);
-    } else {
-        // The bundled Inter, since SF Pro's license keeps it on Apple
-        // platforms; heavier weights make up for ClearType drawing it thinner.
-        platform.set_font_family("Inter Variable".into());
-        platform.set_regular(430);
-        platform.set_medium(530);
-        platform.set_semibold(620);
+    platform.set_radius(RADIUS as f32);
+    if let Some((r, g, b)) = native::accent() {
+        platform.set_accent(slint::Color::from_rgb_u8(r, g, b));
+        platform.set_has_accent(true);
     }
+    platform.set_reduced_motion(native::reduced_motion());
 }
 
 fn handle(event: AppEvent) {
@@ -233,13 +224,32 @@ fn handle(event: AppEvent) {
         AppEvent::Open => show_panel(None),
         // During the startup update check, the splash is already showing.
         AppEvent::Show => show_panel(None),
-        AppEvent::RestartAudio => {
-            // Reopens the capture and every output, and reads fresh devices.
-            with_shell(|s| s.state.restart_engine());
-            panel::with(panel::PanelState::load);
-        }
+        AppEvent::RestartAudio => restart_audio(),
         AppEvent::Quit => quit(),
     }
+}
+
+/// Reopens the capture and every output, and reads fresh devices.
+pub(crate) fn restart_audio() {
+    with_shell(|s| s.state.restart_engine());
+    panel::with(panel::PanelState::load);
+}
+
+/// The panel's content changed its height: place it again, so it stays
+/// against the taskbar or the menu bar. Once more after the window has
+/// taken its new size, since macOS keeps the bottom of a resized window.
+pub(crate) fn panel_resized() {
+    let place = || {
+        if let Some(Some((native, anchor, size))) = with_shell(|s| {
+            s.visible
+                .then(|| s.native.map(|n| (n, s.anchor, panel::size(&s.panel))))
+                .flatten()
+        }) {
+            native.place(anchor, size);
+        }
+    };
+    place();
+    Timer::single_shot(Duration::from_millis(30), place);
 }
 
 pub(crate) fn quit() {
@@ -315,8 +325,9 @@ fn show_panel(anchor: Option<Anchor>) {
 
     // Placed before it shows when it already exists, so it never flashes
     // where it was.
+    with_shell(|s| s.anchor = anchor);
     if let Some(n) = native {
-        n.place(anchor, panel::SIZE);
+        n.place(anchor, panel::size(&ui));
     }
     ui.set_settled(false);
     if let Err(e) = ui.show() {
@@ -334,7 +345,7 @@ fn show_panel(anchor: Option<Anchor>) {
     .unwrap_or(0);
     panel::with(panel::PanelState::opened);
     ui.invoke_take_focus();
-    // The header and footer settle in once the window is on screen.
+    // The content settles in once the window is on screen.
     let settle = ui.as_weak();
     Timer::single_shot(Duration::from_millis(16), move || {
         if let Some(ui) = settle.upgrade().filter(|_| is_current(showing)) {
@@ -371,19 +382,20 @@ fn show_panel(anchor: Option<Anchor>) {
     }
 }
 
-/// The panel is on screen: rounded and dressed the first time, put next to
+/// The panel is on screen: rounded the first time, put next to
 /// the tray icon, and given the keyboard.
 fn placed(showing: u64, native: NativeWindow, anchor: Option<Anchor>, first: bool) {
     if first {
-        native.prepare(if cfg!(windows) { 8.0 } else { 18.0 });
+        native.prepare(RADIUS);
     }
-    native.place(anchor, panel::SIZE);
+    let size = || with_shell(|s| panel::size(&s.panel)).unwrap_or((panel::WIDTH, 0.0));
+    native.place(anchor, size());
     native.show();
     // A display of another scale resizes the window as it lands on it:
     // place it again once it has.
     Timer::single_shot(Duration::from_millis(50), move || {
         if is_current(showing) {
-            native.place(anchor, panel::SIZE);
+            native.place(anchor, size());
         }
     });
     // Takes focus again once the grace is over, if the system refused it.

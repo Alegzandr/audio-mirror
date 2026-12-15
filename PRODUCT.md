@@ -38,7 +38,7 @@ A tray icon. Left click unfolds a small panel above the taskbar (like OneDrive),
 
 ## Brand Commitments
 
-Name: Audio Mirror. Visual standard: native macOS 27 ("Golden Gate"), the panel drawn as a Control Center module in Liquid Glass, chosen by the owner over any custom visual world; DESIGN.md holds the details. Owner constraints: no em dash in copy, no hover effect on anything that is not clickable, every state still written as text.
+Name: Audio Mirror. Visual standard: one tile per output, Inter on every system, one Apple-blue accent that follows the system accent where available; DESIGN.md holds the details. Owner constraints: no em dash in copy, no hover effect on anything that is not clickable, every state still written as text.
 
 ## Evidence on Hand
 

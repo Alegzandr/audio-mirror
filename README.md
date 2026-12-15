@@ -282,4 +282,4 @@ Losing the private key means existing installs can no longer update.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled Inter font, and `InterDisplayFigures.ttf` derived from it, are under the SIL Open Font License (`app/assets/fonts/Inter-LICENSE.txt`), the icons come from [Lucide](https://lucide.dev) under the ISC license (`app/assets/icons/Lucide-LICENSE.txt`).
