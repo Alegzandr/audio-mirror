@@ -182,28 +182,21 @@ pub fn run(
     SHELL.with(|cell| cell.borrow_mut().take());
 }
 
-/// Every window stays off the taskbar and out of Alt+Tab. On Windows it is
-/// rounded, and the panel's Acrylic is asked for as it is created
-/// (`native::system_backdrop`).
+/// Every window stays off the taskbar and out of Alt+Tab, and on Windows 11
+/// is rounded and shadowed by the system.
 fn window_attributes(
     attributes: winit::window::WindowAttributes,
 ) -> winit::window::WindowAttributes {
     #[cfg(windows)]
     {
-        use winit::platform::windows::{
-            BackdropType, CornerPreference, WindowAttributesExtWindows,
-        };
-        let mut attributes = attributes
+        use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
+        let attributes = attributes
             .with_skip_taskbar(true)
             .with_corner_preference(CornerPreference::Round)
             .with_undecorated_shadow(true);
-        if let Some(owner) = native::owner() {
-            attributes = attributes.with_owner_window(owner);
-        }
-        if native::system_backdrop() {
-            attributes.with_system_backdrop(BackdropType::TransientWindow)
-        } else {
-            attributes
+        match native::owner() {
+            Some(owner) => attributes.with_owner_window(owner),
+            None => attributes,
         }
     }
     #[cfg(not(windows))]
@@ -391,7 +384,7 @@ fn show_panel(anchor: Option<Anchor>) {
     }
 }
 
-/// The panel is on screen: rounded and dressed the first time, put next to
+/// The panel is on screen: rounded the first time, put next to
 /// the tray icon, and given the keyboard.
 fn placed(showing: u64, native: NativeWindow, anchor: Option<Anchor>, first: bool) {
     if first {

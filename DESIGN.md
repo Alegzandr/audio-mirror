@@ -102,7 +102,7 @@ components:
 
 People open the panel for a second, next to OBS or a game, to check that the sound flows, change a volume or mute an output. So the outputs are the panel: each one is a tile, and the tile is its volume control. Everything that is set once (the source) is a compact card, and everything that is rare (start with system, restart audio, version, quit) lives in the ⋯ menu.
 
-The panel is 380 px wide and as tall as its content (494 px with three outputs and the Add tile). It has no footer and does not scroll until a fifth tile is added.
+The panel is 380 px wide and as tall as its content (494 px with three outputs and the Add tile). It has no footer and does not scroll until a fifth tile is added; from then on the body scrolls under the header, with half a row showing below the second one to say so.
 
 ## Layout
 
@@ -116,9 +116,10 @@ Outer padding 14 px. One gap value everywhere: 8 px.
 
 ## The output tile
 
-- **Volume is the tile.** The tile fills from the bottom to the volume. Dragging up or down anywhere on the tile sets it; the arrow keys step it when the tile has focus. The fill is accent-tinted while playing and neutral otherwise.
+- **Volume is the tile.** The tile fills from the bottom to the volume. Dragging up or down anywhere on the tile moves it from where it was (a full tile height is the full range); a click that does not move leaves it alone. The arrow keys step it by 5 % when the tile has focus, Home and End go to the ends, M mutes. The fill is accent-tinted while playing and neutral otherwise.
 - **The value is the headline:** the volume in dB, 28 px, tabular figures. White when playing, secondary otherwise.
-- **The name is split in two lines that never wrap.** Device names come from the system as "Name (Adapter)": the name goes on the first line, the adapter on the second, in secondary color. Each line is cut with an ellipsis. A renamed output shows the new name and keeps the adapter.
+- **The name is split in two lines that never wrap.** Device names come from the system as "Name (Adapter)": the name goes on the first line, the adapter on the second, in secondary color. Each line is cut with an ellipsis. A renamed output shows the new name and keeps the adapter. The system default says so on the second line ("Realtek Audio, default", or "Default device" without an adapter). A refused rename shows "Name refused" there, in danger.
+- **Device glyph:** headphones, cable (virtual cables) or display (HDMI, DisplayPort), guessed from the name; a speaker otherwise.
 - **Top row:** device glyph, state as text, mute button. States: "Playing" (accent, with level bars), "Muted" (secondary), "Unavailable" (danger, the second line becomes "Reconnecting").
 - **Mute:** a 32 px round button. Muted, it turns solid ink with a crossed speaker.
 - **Right-click** (or the menu key) opens: Mute (M), Rename, a separator, Remove from outputs (danger). This replaces the old Edit mode.
@@ -126,13 +127,15 @@ Outer padding 14 px. One gap value everywhere: 8 px.
 
 ## Add output
 
-A tile with a plus and "N available". It opens a popover anchored above it, listing the devices that can be added, each with an Add button. The device used as the source is listed but disabled, with its reason written out: "Used as the source, it would echo".
+A tile with a plus and "N available" ("Searching…" while the devices load, "None available"). It opens a popover anchored above it (below it when there is more room there), listing the devices that can be added, each with an Add button. The device used as the source is listed but disabled, with its reason written out: "Used as the source, it would echo".
 
 ## Menus and popovers
 
 Everything that opens is a popover anchored to what was clicked: the source menu under the source card, Add output above its tile, the ⋯ menu under its button, the context menu at the pointer. No bottom sheets and no dimmed backdrop. Escape or a click elsewhere closes them. Items are 32 px tall (46 px when they carry a second line), with full keyboard control.
 
-The ⋯ menu holds, in order: Start with system (switch), Restart audio, then the version with "Up to date" (or "Restart to update" when an update is installed), then Quit Audio Mirror.
+The ⋯ menu holds, in order: Start with system (switch), Restart audio, then the version with "Up to date" (or "Restart to update" when an update is installed, and the item then restarts), then Quit Audio Mirror. While an update waits, a small accent dot sits on the ⋯ button. Toggling the switch keeps the menu open.
+
+The source menu opens on the current source, with a check beside it and its groups headed (Output devices, Input devices). The other menus open with nothing highlighted; the arrows, Home and End move the highlight, Return or Space choose, Escape or Tab close. A menu never leaves the window: it is cut to the room there is and scrolls.
 
 ## Colors
 
@@ -140,11 +143,13 @@ Dark by default, light when the system is light; the light values sit beside the
 
 ## Typography
 
-Inter on every system, from the bundled `InterVariable.ttf` (SF Pro is no longer used on macOS, so the panel looks the same everywhere). Four sizes only: 12, 13, 15 and 28. Weights 400, 500, 600. The 28 px values use Inter's display optical size and tabular figures, so dB values do not shift as they change.
+Inter on every system, from the bundled `InterVariable.ttf` (SF Pro is no longer used on macOS, so the panel looks the same everywhere). Four sizes only: 12, 13, 15 and 28. Weights 400, 500, 600. The 28 px values do not shift as they change: Slint cannot turn on Inter's tabular figures, so each digit is drawn centered in a cell of Inter's widest digit (`Value` in `panel.slint`), and the unit follows at 13 px in secondary. Slint cannot set the optical size axis either; the 28 px values use the default one. Text lines have the heights of the scale (16 px for 12 px text, 18 px for 13 px), set where a layout depends on them.
 
 ## Shapes and depth
 
-Window 14 px, cards and tiles 18 px, inner squares 10 px, menus 12 px, everything round that you press. Cards are flat with a 1 px line; only menus cast a shadow. The window has a 1 px rim.
+Window 14 px (8 px on Windows 11, which rounds the window itself and draws its shadow), cards and tiles 18 px, inner squares 10 px, menus 12 px, menu items 7 px, everything round that you press. Cards are flat with a 1 px line; only menus cast a shadow. The window has a 1 px rim.
+
+The window is opaque: no Acrylic, vibrancy or Liquid Glass under it. The panel lives next to games, and a blur nobody sees still costs the GPU.
 
 ## Icons
 
@@ -167,6 +172,13 @@ Apple's, played straight: SwiftUI's springs as Slint's `spring()` easing, with t
 
 With reduced motion on in the system, every duration is zero.
 
+## In the code
+
+- Every token lives in the `Theme` global of `app/src/ui/panel.slint`, with the front matter's values; what the system gives (radius, accent, reduced motion) in `Platform`. Two states the front matter does not list: `control-pressed` (a pressed control) and `menu-shadow`. A new color goes there first, never inline.
+- Every duration comes from `Theme` (`spring`, `snap`, `fade`, `press`), so reduced motion stops all of it.
+- The look is checked by `cargo test --manifest-path app/Cargo.toml preview -- --ignored`, which renders the panel, each popover, a rename and the splash to `app/target/preview-*.png` and drives the tiles with the pointer and the keys. It also asserts the 494 px height.
+- Tiles are keyed by device id (`sync_keyed` in `panel.rs`): adding or removing an output never redraws the others.
+
 ## Do's and Don'ts
 
 - **Do** write every state as text, even beside a glyph.
@@ -175,3 +187,5 @@ With reduced motion on in the system, every duration is zero.
 - **Don't** add hover effects to anything that is not clickable.
 - **Don't** let a device name wrap.
 - **Don't** write an em dash in UI copy.
+- **Don't** put a material or a blur under the window.
+- **Don't** animate with a duration that is not one of `Theme`'s.

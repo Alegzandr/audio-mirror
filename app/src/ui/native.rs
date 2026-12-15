@@ -1,12 +1,9 @@
-//! What Slint does not do for a tray panel, done on the native window.
-//!
-//! The material behind the window: on macOS 26 and later Liquid Glass
-//! (`NSGlassEffectView`), vibrancy before; Acrylic on Windows; none on
-//! Linux. The panel paints its own opaque ground over it (`DESIGN.md`), so
-//! the material only shows at the rounded edge. Placement is done here too,
-//! in the system's own units, which stays right across displays of
-//! different scales, along with what the system says about the accent color
-//! and motion.
+//! What Slint does not do for a tray panel, done on the native window:
+//! rounded corners where the system does not round them, placement in the
+//! system's own units (which stays right across displays of different
+//! scales), and what the system says about the accent color and motion.
+//! No material is laid under the window: the panel paints an opaque
+//! ground, and a blur nobody sees would still cost the GPU next to a game.
 
 use raw_window_handle::HasWindowHandle;
 #[cfg(any(windows, target_os = "macos"))]
@@ -77,11 +74,9 @@ impl NativeWindow {
         }
     }
 
-    /// Rounds the window and lays the material under it. `radius` is in
-    /// logical pixels.
+    /// Rounds the window on macOS; Windows 11 rounds it itself
+    /// (`ui::window_attributes`). `radius` is in logical pixels.
     pub fn prepare(self, radius: f64) {
-        #[cfg(windows)]
-        win::prepare(self.0 as isize);
         #[cfg(target_os = "macos")]
         // SAFETY: a live NSView, used on the main thread (see the type).
         unsafe {
@@ -122,7 +117,7 @@ impl NativeWindow {
 }
 
 #[cfg(windows)]
-pub use win::{click_outside, is_foreground, owner, system_backdrop};
+pub use win::{click_outside, is_foreground, owner};
 
 /// Where a window of `size` (logical) is centered on the main display, in
 /// physical pixels, where the system says so before the window exists.
@@ -279,7 +274,6 @@ mod win {
         GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
         MONITOR_DEFAULTTOPRIMARY,
     };
-    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -332,31 +326,6 @@ mod win {
         read.is_ok() && animate == 0
     }
 
-    /// Windows 11 22H2 and later draw Acrylic themselves under a window
-    /// (`DWMSBT_TRANSIENTWINDOW`), with a stronger blur than the older
-    /// composition blur (`blur_behind`).
-    pub fn system_backdrop() -> bool {
-        static BUILD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-        let build = *BUILD.get_or_init(|| {
-            winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
-                .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
-                .and_then(|k| k.get_value::<String, _>("CurrentBuildNumber"))
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0)
-        });
-        build >= 22621
-    }
-
-    /// The corners and the Acrylic of Windows 11 22H2 and later come with
-    /// the window (`ui::window_attributes`); older systems get the
-    /// composition blur here.
-    pub fn prepare(id: isize) {
-        if !system_backdrop() {
-            blur_behind(id);
-        }
-    }
-
     /// A hidden window that owns the app's windows: an owned window is a
     /// pop-up with no taskbar button and no place in Alt+Tab, as a tray
     /// panel should be. Created once, on the main thread.
@@ -385,55 +354,6 @@ mod win {
             };
         }
         OWNER.with(|o| *o)
-    }
-
-    /// Before Windows 11 22H2: the composition blur behind the window, set
-    /// through `SetWindowCompositionAttribute`, which user32 exports without
-    /// declaring it.
-    fn blur_behind(id: isize) {
-        #[repr(C)]
-        struct AccentPolicy {
-            state: u32,
-            flags: u32,
-            gradient: u32,
-            animation: u32,
-        }
-        #[repr(C)]
-        struct CompositionData {
-            attribute: u32,
-            data: *mut std::ffi::c_void,
-            size: usize,
-        }
-        type SetAttribute = unsafe extern "system" fn(HWND, *mut CompositionData) -> i32;
-        /// `ACCENT_ENABLE_BLURBEHIND`.
-        const BLUR_BEHIND: u32 = 3;
-        /// `WCA_ACCENT_POLICY`.
-        const ACCENT_POLICY: u32 = 19;
-        // SAFETY: user32 is loaded in every GUI process; the function is
-        // called with the layout it has had since Windows 10.
-        unsafe {
-            let Ok(user32) = GetModuleHandleW(windows::core::w!("user32.dll")) else {
-                return;
-            };
-            let Some(f) =
-                GetProcAddress(user32, windows::core::s!("SetWindowCompositionAttribute"))
-            else {
-                return;
-            };
-            let f: SetAttribute = std::mem::transmute(f);
-            let mut policy = AccentPolicy {
-                state: BLUR_BEHIND,
-                flags: 0,
-                gradient: 0,
-                animation: 0,
-            };
-            let mut data = CompositionData {
-                attribute: ACCENT_POLICY,
-                data: &mut policy as *mut _ as *mut _,
-                size: std::mem::size_of::<AccentPolicy>(),
-            };
-            f(hwnd(id), &mut data);
-        }
     }
 
     /// Where a window of `size` (logical) sits centered on the main display,
@@ -560,28 +480,14 @@ mod mac {
     use std::ffi::c_void;
 
     use objc2::msg_send;
-    use objc2::rc::{Allocated, Retained};
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2_foundation::{NSPoint, NSRect, NSString};
 
     use super::{panel_position, Anchor, Area, MARGIN};
 
-    /// `NSViewWidthSizable | NSViewHeightSizable`.
-    const RESIZE_WITH_PARENT: usize = 2 | 16;
-    /// `NSWindowBelow`.
-    const BELOW: isize = -1;
     /// `NSApplicationActivationPolicyAccessory`.
     const ACCESSORY: isize = 1;
-    /// `NSVisualEffectMaterialPopover`.
-    const POPOVER: isize = 6;
-    /// `NSVisualEffectBlendingModeBehindWindow`.
-    const BEHIND_WINDOW: isize = 0;
-    /// `NSVisualEffectStateActive`.
-    const ACTIVE: isize = 1;
-
-    fn glass_class() -> Option<&'static AnyClass> {
-        AnyClass::get(c"NSGlassEffectView")
-    }
 
     /// The accent color picked in Appearance; none while it is left on
     /// Multicolor, the default, so the panel keeps its own blue.
@@ -618,10 +524,7 @@ mod mac {
         msg_send![view, window]
     }
 
-    /// Rounds the window and lays the system material under the panel:
-    /// Liquid Glass where the system has it, vibrancy before. winit needs
-    /// its own view to stay the window's content view, so the material goes
-    /// into the frame view, right under it.
+    /// Rounds the window's content, and its shadow with it.
     pub unsafe fn prepare(view: *mut c_void, radius: f64) {
         let Some(window) = window_of(view) else {
             return;
@@ -636,40 +539,6 @@ mod mac {
             let _: () = msg_send![&*layer, setCornerRadius: radius];
             let _: () = msg_send![&*layer, setMasksToBounds: true];
         }
-        let frame_view: Option<Retained<AnyObject>> = msg_send![&*content, superview];
-        let Some(frame_view) = frame_view else {
-            return;
-        };
-        let bounds: NSRect = msg_send![&*content, frame];
-        let material: Retained<AnyObject> = if let Some(cls) = glass_class() {
-            let glass: Allocated<AnyObject> = msg_send![cls, alloc];
-            let glass: Retained<AnyObject> = msg_send![glass, initWithFrame: bounds];
-            let _: () = msg_send![&*glass, setCornerRadius: radius];
-            glass
-        } else {
-            let Some(cls) = AnyClass::get(c"NSVisualEffectView") else {
-                return;
-            };
-            let effect: Allocated<AnyObject> = msg_send![cls, alloc];
-            let effect: Retained<AnyObject> = msg_send![effect, initWithFrame: bounds];
-            let _: () = msg_send![&*effect, setMaterial: POPOVER];
-            let _: () = msg_send![&*effect, setBlendingMode: BEHIND_WINDOW];
-            let _: () = msg_send![&*effect, setState: ACTIVE];
-            let _: () = msg_send![&*effect, setWantsLayer: true];
-            let layer: Option<Retained<AnyObject>> = msg_send![&*effect, layer];
-            if let Some(layer) = layer {
-                let _: () = msg_send![&*layer, setCornerRadius: radius];
-                let _: () = msg_send![&*layer, setMasksToBounds: true];
-            }
-            effect
-        };
-        let _: () = msg_send![&*material, setAutoresizingMask: RESIZE_WITH_PARENT];
-        let _: () = msg_send![
-            &*frame_view,
-            addSubview: &*material,
-            positioned: BELOW,
-            relativeTo: &*content
-        ];
         // The shadow follows the new, rounded shape.
         let _: () = msg_send![&*window, invalidateShadow];
     }
