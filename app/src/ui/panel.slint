@@ -5,13 +5,7 @@
 
 import { Palette } from "std-widgets.slint";
 import "../../assets/fonts/InterVariable.ttf";
-
-/// One character of a dB value. Digits sit in cells of one width, since
-/// Slint cannot turn on Inter's tabular figures.
-export struct ValueChar {
-    text: string,
-    tabular: bool,
-}
+import "../../assets/fonts/InterDisplayFigures.ttf";
 
 export struct OutputTile {
     id: string,
@@ -26,7 +20,8 @@ export struct OutputTile {
     glyph: int,
     fader: float,
     muted: bool,
-    value: [ValueChar],
+    /// The volume in dB, without its unit.
+    value: string,
     /// The whole value, for screen readers.
     db: string,
     detail: string,
@@ -361,9 +356,11 @@ component Separator {
     }
 }
 
-/// A dB value: tabular digits at 28 px, the unit beside them.
+/// A dB value: 28 px in Inter's display optical size with tabular
+/// figures, baked into a font of their own (`scripts/build-figures-font.py`)
+/// since Slint can set neither; the unit beside them.
 component Value {
-    in property <[ValueChar]> chars;
+    in property <string> text;
     in property <color> color;
     height: 32px;
 
@@ -371,14 +368,11 @@ component Value {
         alignment: start;
         spacing: 0;
 
-        for c in root.chars: Text {
-            // Inter's widest digit, less the letter spacing.
-            width: c.tabular ? 17.2px : self.preferred-width;
-            text: c.text;
+        Text {
+            text: root.text;
+            font-family: "Inter Display Figures";
             font-size: 28px;
-            font-weight: 500;
             letter-spacing: -0.84px;
-            horizontal-alignment: c.tabular ? center : left;
             vertical-alignment: center;
             color: root.color;
         }
@@ -584,7 +578,7 @@ component Tile {
         }
 
         Value {
-            chars: root.data.value;
+            text: root.data.value;
             color: root.playing ? Theme.ink : Theme.ink-2;
         }
 

@@ -26,7 +26,7 @@ use crate::i18n::Lang;
 use crate::state::AppState;
 
 use super::view::{self, DeviceKind, Tone};
-use super::{Candidate, MenuEntry, OutputTile, Panel, Texts, ValueChar};
+use super::{Candidate, MenuEntry, OutputTile, Panel, Texts};
 
 /// Logical width of the panel; its height follows its content.
 pub const WIDTH: f64 = 380.0;
@@ -138,9 +138,6 @@ pub struct PanelState {
     frames: Option<Timer>,
     /// The ids of the tiles the panel shows, in order.
     shown: Vec<String>,
-    /// Each tile's value, kept while it does not change, so a refresh does
-    /// not hand the panel a new model for the same text.
-    values: HashMap<String, (String, ModelRc<ValueChar>)>,
     height: f32,
     outputs: Rc<VecModel<OutputTile>>,
     levels: Rc<VecModel<f32>>,
@@ -218,7 +215,6 @@ pub fn create(state: Arc<AppState>) -> Result<Panel, slint::PlatformError> {
         ticks: 0,
         frames: None,
         shown: Vec::new(),
-        values: HashMap::new(),
         height: 0.0,
         outputs,
         levels,
@@ -761,26 +757,6 @@ impl PanelState {
 
     /* Display */
 
-    /// The value model of a tile, the same one while its text is the same.
-    fn value_model(&mut self, id: &str, fader: f32) -> ModelRc<ValueChar> {
-        let text = view::fader_db(self.lang, fader);
-        if let Some((seen, model)) = self.values.get(id) {
-            if *seen == text {
-                return model.clone();
-            }
-        }
-        let chars: Vec<ValueChar> = view::value_chars(self.lang, fader)
-            .into_iter()
-            .map(|(text, tabular)| ValueChar {
-                text: text.into(),
-                tabular,
-            })
-            .collect();
-        let model = ModelRc::new(VecModel::from(chars));
-        self.values.insert(id.to_owned(), (text, model.clone()));
-        model
-    }
-
     /// Hands the window everything it shows.
     pub fn refresh(&mut self) {
         let lang = self.lang;
@@ -860,14 +836,12 @@ impl PanelState {
                 },
                 fader,
                 muted,
-                value: self.value_model(&dev.id, fader),
+                value: view::value_text(lang, fader).into(),
                 db: view::fader_db(lang, fader).into(),
                 detail: detail.into(),
                 can_rename: dev.description.is_some(),
             });
         }
-        self.values
-            .retain(|id, _| active.iter().any(|d| &d.id == id));
         self.shown = active.iter().map(|d| d.id.clone()).collect();
         sync_keyed(&self.outputs, tiles, |t| t.id.clone());
         let levels: Vec<f32> = self

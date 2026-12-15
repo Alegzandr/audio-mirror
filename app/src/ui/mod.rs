@@ -28,9 +28,7 @@ use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
 use crate::state::AppState;
 use crate::updater::{self, Stage, Updater};
 
-pub(crate) use generated::{
-    Candidate, MenuEntry, OutputTile, Panel, Platform, Splash, Texts, ValueChar,
-};
+pub(crate) use generated::{Candidate, MenuEntry, OutputTile, Panel, Platform, Splash, Texts};
 use native::{Anchor, NativeWindow};
 
 /// What reaches the UI from outside it: the tray, a second launch.

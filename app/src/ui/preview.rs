@@ -13,7 +13,7 @@ use slint::platform::software_renderer::{
 use slint::platform::{Platform as SlintPlatform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel};
 
-use super::{Candidate, MenuEntry, OutputTile, Panel, Platform, Splash, Texts, ValueChar};
+use super::{Candidate, MenuEntry, OutputTile, Panel, Platform, Splash, Texts};
 
 struct Headless(Rc<MinimalSoftwareWindow>);
 
@@ -56,17 +56,6 @@ fn text(s: &str) -> slint::SharedString {
     s.into()
 }
 
-fn value(db: &str) -> ModelRc<ValueChar> {
-    ModelRc::new(VecModel::from(
-        db.chars()
-            .map(|c| ValueChar {
-                text: c.to_string().into(),
-                tabular: c.is_ascii_digit(),
-            })
-            .collect::<Vec<_>>(),
-    ))
-}
-
 #[allow(clippy::too_many_arguments)]
 fn tile(
     id: &str,
@@ -88,7 +77,7 @@ fn tile(
         glyph,
         fader,
         muted: false,
-        value: value(db),
+        value: text(db),
         db: text(&format!("{db} dB")),
         detail: text(""),
         can_rename: true,

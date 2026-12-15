@@ -143,7 +143,7 @@ Dark by default, light when the system is light; the light values sit beside the
 
 ## Typography
 
-Inter on every system, from the bundled `InterVariable.ttf` (SF Pro is no longer used on macOS, so the panel looks the same everywhere). Four sizes only: 12, 13, 15 and 28. Weights 400, 500, 600. The 28 px values do not shift as they change: Slint cannot turn on Inter's tabular figures, so each digit is drawn centered in a cell of Inter's widest digit (`Value` in `panel.slint`), and the unit follows at 13 px in secondary. Slint cannot set the optical size axis either; the 28 px values use the default one. Text lines have the heights of the scale (16 px for 12 px text, 18 px for 13 px), set where a layout depends on them.
+Inter on every system, from the bundled `InterVariable.ttf` (SF Pro is no longer used on macOS, so the panel looks the same everywhere). Four sizes only: 12, 13, 15 and 28. Weights 400, 500, 600. The 28 px values use Inter's display optical size and tabular figures, so dB values do not shift as they change. Slint can set neither a variable font's optical size nor an OpenType feature, so both are baked into a 4 KB font of their own, `InterDisplayFigures.ttf` (Inter at opsz 32 and weight 500, tabular digits in place of the default ones, only the characters of a value), built by `scripts/build-figures-font.py`; the unit follows at 13 px in secondary. Text lines have the heights of the scale (16 px for 12 px text, 18 px for 13 px), set where a layout depends on them.
 
 ## Shapes and depth
 

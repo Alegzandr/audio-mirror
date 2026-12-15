@@ -46,14 +46,9 @@ pub fn fader_db(lang: Lang, fader: f32) -> String {
     format_db(lang, volume::fader_to_db(fader))
 }
 
-/// The value of a tile, without its unit, one character at a time; digits
-/// are marked so the panel draws them in cells of one width.
-pub fn value_chars(lang: Lang, fader: f32) -> Vec<(String, bool)> {
-    let text = fader_db(lang, fader);
-    text.trim_end_matches(" dB")
-        .chars()
-        .map(|c| (c.to_string(), c.is_ascii_digit()))
-        .collect()
+/// The value of a tile, without its unit, which the panel sets smaller.
+pub fn value_text(lang: Lang, fader: f32) -> String {
+    fader_db(lang, fader).trim_end_matches(" dB").to_owned()
 }
 
 /// What a device looks like, for the glyph on its tile, guessed from its
@@ -572,13 +567,9 @@ mod tests {
     }
 
     #[test]
-    fn values_mark_their_digits() {
-        let chars = value_chars(FR, 1.0);
-        assert_eq!(
-            chars,
-            [("0".into(), true), (",".into(), false), ("0".into(), true)]
-        );
-        assert_eq!(value_chars(EN, 0.0)[1], ("\u{221E}".into(), false));
+    fn values_leave_their_unit_to_the_panel() {
+        assert_eq!(value_text(FR, 1.0), "0,0");
+        assert_eq!(value_text(EN, 0.0), "\u{2212}\u{221E}");
     }
 
     #[test]
