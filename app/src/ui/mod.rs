@@ -329,7 +329,6 @@ fn show_panel(anchor: Option<Anchor>) {
     if let Some(n) = native {
         n.place(anchor, panel::size(&ui));
     }
-    ui.set_settled(false);
     if let Err(e) = ui.show() {
         log::error!("panel: {e}");
         return;
@@ -345,13 +344,6 @@ fn show_panel(anchor: Option<Anchor>) {
     .unwrap_or(0);
     panel::with(panel::PanelState::opened);
     ui.invoke_take_focus();
-    // The content settles in once the window is on screen.
-    let settle = ui.as_weak();
-    Timer::single_shot(Duration::from_millis(16), move || {
-        if let Some(ui) = settle.upgrade().filter(|_| is_current(showing)) {
-            ui.set_settled(true);
-        }
-    });
     match native {
         Some(n) => placed(showing, n, anchor, false),
         None => {
