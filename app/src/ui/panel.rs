@@ -26,7 +26,12 @@ use crate::i18n::Lang;
 use crate::state::AppState;
 
 use super::view::{self, DeviceKind, Tone};
-use super::{Candidate, MenuEntry, OutputTile, Panel, Texts};
+use super::{Candidate, MenuEntry, OutputTile, Panel, Platform, Texts};
+
+/// `Theme.glide`: how long tiles take to close in after a removal.
+const GLIDE: Duration = Duration::from_millis(280);
+/// `Theme.leave`: how long a removed tile takes to fade out.
+const LEAVE: Duration = Duration::from_millis(150);
 
 /// Logical width of the panel; its height follows its content.
 pub const WIDTH: f64 = 380.0;
@@ -138,7 +143,10 @@ pub struct PanelState {
     frames: Option<Timer>,
     /// The ids of the tiles the panel shows, in order.
     shown: Vec<String>,
+    /// The height the content asks for, and a count that tells a pending
+    /// shrink it is out of date.
     height: f32,
+    holds: u32,
     outputs: Rc<VecModel<OutputTile>>,
     levels: Rc<VecModel<f32>>,
     candidates: Rc<VecModel<Candidate>>,
@@ -216,6 +224,7 @@ pub fn create(state: Arc<AppState>) -> Result<Panel, slint::PlatformError> {
         frames: None,
         shown: Vec::new(),
         height: 0.0,
+        holds: 0,
         outputs,
         levels,
         candidates,
@@ -262,7 +271,11 @@ fn bind(ui: &Panel) {
     ui.on_popover_move(|delta| with(move |p| p.move_highlight(delta)));
     ui.on_popover_hover(|index| {
         with(move |p| {
-            let index = index as usize;
+            // The pointer left the lines, or is over one that cannot be chosen.
+            let Ok(index) = usize::try_from(index) else {
+                p.index = None;
+                return;
+            };
             if p.popover.is_some()
                 && p.index != Some(index)
                 && p.selectable().get(index) == Some(&true)
@@ -496,6 +509,27 @@ impl PanelState {
         if !unchanged {
             self.refresh();
         }
+    }
+
+    /// Fades the tile out, then removes the output, so the others close in
+    /// after it is gone.
+    fn remove_output(&mut self, id: String) {
+        if !self.motion() {
+            self.set_enabled(&id, false);
+            return;
+        }
+        self.ui.set_leaving_id(id.as_str().into());
+        Timer::single_shot(LEAVE, move || {
+            with(move |p| {
+                p.ui.set_leaving_id("".into());
+                p.set_enabled(&id, false);
+            })
+        });
+    }
+
+    /// False when the system asks for less motion.
+    fn motion(&self) -> bool {
+        !self.ui.global::<Platform>().get_reduced_motion()
     }
 
     fn choose_source(&mut self, id: String) {
@@ -748,7 +782,7 @@ impl PanelState {
                 match index {
                     CONTEXT_MUTE => self.toggle_mute(&id),
                     CONTEXT_RENAME => self.start_rename(&id),
-                    CONTEXT_REMOVE => self.set_enabled(&id, false),
+                    CONTEXT_REMOVE => self.remove_output(id),
                     _ => {}
                 }
             }
@@ -911,11 +945,31 @@ impl PanelState {
         ui.set_popover_index(self.index.map_or(-1, |i| i as i32));
         ui.set_autostart(self.autostart);
 
-        // The window follows its content.
-        let height = ui.get_panel_height();
+        // The window follows its content. It grows at once, but shrinks
+        // only once the tiles have closed in, so none is cut off on the way.
+        let height = ui.get_fit_height();
         if height != self.height {
+            let shrinking = height < self.height && self.motion();
+            ui.set_hold_height(if shrinking {
+                ui.get_panel_height()
+            } else {
+                0.0
+            });
             self.height = height;
-            Timer::single_shot(Duration::ZERO, super::panel_resized);
+            self.holds += 1;
+            if shrinking {
+                let holds = self.holds;
+                Timer::single_shot(GLIDE, move || {
+                    with(move |p| {
+                        if p.holds == holds {
+                            p.ui.set_hold_height(0.0);
+                            super::panel_resized();
+                        }
+                    })
+                });
+            } else {
+                Timer::single_shot(Duration::ZERO, super::panel_resized);
+            }
         }
     }
 }

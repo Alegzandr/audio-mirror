@@ -150,7 +150,7 @@ fn preview() {
         quit: text("Quit Audio Mirror"),
         more: text("More"),
     });
-    ui.set_run_text(text("2 of 3 outputs playing"));
+    ui.set_run_text(text("Mirroring to 2 of 3 outputs"));
     ui.set_run_tone(0);
     ui.set_run_level(0.62);
     ui.set_source_label(text("Default output (Speakers) (default)"));
@@ -379,7 +379,7 @@ fn preview() {
     ])));
     ui.set_renaming_id(text("a"));
     ui.set_rename_text(text("Headphones"));
-    ui.set_run_text(text("1 of 2 outputs playing"));
+    ui.set_run_text(text("Mirroring to 1 of 2 outputs"));
     render(
         &window,
         panel_size(&ui),
@@ -425,7 +425,7 @@ fn preview() {
     ])));
     ui.set_levels(ModelRc::new(VecModel::from(vec![0.55f32, 0.0, 0.0])));
     ui.set_renaming_id(text(""));
-    ui.set_run_text(text("1 of 3 outputs playing"));
+    ui.set_run_text(text("Mirroring to 1 of 3 outputs"));
     render_docs(&window, &ui, "output-states");
     ui.hide().expect("hide");
 

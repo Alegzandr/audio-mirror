@@ -48,12 +48,16 @@ const EN: &[(&str, &str)] = &[
     ("state.playing", "Playing"),
     ("state.error", "Unavailable"),
     ("state.blocked", "Skipped"),
-    ("run.off", "Off"),
+    ("run.off", "Not mirroring"),
     ("run.sourceError", "Source unavailable"),
-    ("run.none", "No output playing"),
-    ("run.playing.one", "{count} output playing"),
-    ("run.playing.other", "{count} outputs playing"),
-    ("run.partial", "{playing} of {total} outputs playing"),
+    ("run.none", "Outputs unavailable"),
+    ("run.playing.one", "Mirroring to {count} output"),
+    ("run.playing.other", "Mirroring to {count} outputs"),
+    ("run.partial.one", "Mirroring to {count} of {total} outputs"),
+    (
+        "run.partial.other",
+        "Mirroring to {count} of {total} outputs",
+    ),
     ("error.retrying", "{message}. Retrying."),
     ("menu.more", "More"),
     ("autostart", "Start with system"),
@@ -111,12 +115,19 @@ const FR: &[(&str, &str)] = &[
     ("state.playing", "En lecture"),
     ("state.error", "Indisponible"),
     ("state.blocked", "Ignorée"),
-    ("run.off", "Arrêté"),
+    ("run.off", "Diffusion arrêtée"),
     ("run.sourceError", "Source indisponible"),
-    ("run.none", "Aucune sortie en lecture"),
-    ("run.playing.one", "{count} sortie en lecture"),
-    ("run.playing.other", "{count} sorties en lecture"),
-    ("run.partial", "{playing} sur {total} sorties en lecture"),
+    ("run.none", "Sorties indisponibles"),
+    ("run.playing.one", "Diffusion sur {count} sortie"),
+    ("run.playing.other", "Diffusion sur {count} sorties"),
+    (
+        "run.partial.one",
+        "Diffusion sur {count} sortie sur {total}",
+    ),
+    (
+        "run.partial.other",
+        "Diffusion sur {count} sorties sur {total}",
+    ),
     ("error.retrying", "{message}. Nouvelle tentative."),
     ("menu.more", "Plus"),
     ("autostart", "Lancer au démarrage"),
@@ -388,12 +399,18 @@ mod tests {
 
     #[test]
     fn plurals_follow_each_language() {
-        assert_eq!(Lang::En.plural("run.playing", 1, &[]), "1 output playing");
-        assert_eq!(Lang::En.plural("run.playing", 0, &[]), "0 outputs playing");
+        assert_eq!(
+            Lang::En.plural("run.playing", 1, &[]),
+            "Mirroring to 1 output"
+        );
+        assert_eq!(
+            Lang::En.plural("run.playing", 0, &[]),
+            "Mirroring to 0 outputs"
+        );
         assert_eq!(Lang::Fr.plural("outputs.available", 0, &[]), "0 disponible");
         assert_eq!(
             Lang::Fr.plural("run.playing", 2, &[]),
-            "2 sorties en lecture"
+            "Diffusion sur 2 sorties"
         );
     }
 

@@ -122,7 +122,7 @@ The meter and the dB reading on the card show the level coming in. If the source
 
 ### Outputs
 
-Each output you added is a tile: its name, its adapter underneath, and its volume in dB, with the tile filled up to that volume. Drag up or down anywhere on the tile to change it, or click it and use the arrow keys; <kbd>M</kbd> mutes it, and so does the round button in its corner. Right click a tile (or press the menu key) to **Mute**, **Rename** it, where the system allows it, or **Remove from outputs**; it is then offered again under **Add output**. The device being captured is listed there but cannot be added, so the sound cannot loop back into itself. Under the name at the top, a line sums everything up: **Off** when no output is on, **3 outputs playing** when everything plays, **2 of 3 outputs playing** when one has a problem.
+Each output you added is a tile: its name, its adapter underneath, and its volume in dB, with the tile filled up to that volume. Drag up or down anywhere on the tile to change it, or click it and use the arrow keys; <kbd>M</kbd> mutes it, and so does the round button in its corner. Right click a tile (or press the menu key) to **Mute**, **Rename** it, where the system allows it, or **Remove from outputs**; it is then offered again under **Add output**. The device being captured is listed there but cannot be added, so the sound cannot loop back into itself. Under the name at the top, a line sums everything up: **Not mirroring** when no output is on, **Mirroring to 3 outputs** when everything plays, **Mirroring to 2 of 3 outputs** when one has a problem, **Outputs unavailable** when none can play.
 
 At the top of each tile, a word tells you what the output is doing:
 
