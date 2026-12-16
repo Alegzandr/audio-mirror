@@ -101,8 +101,14 @@ export global Theme {
     // everything lands the moment it is asked. Nothing moves in the layout
     // and nothing waits for anything. All of it is off when the system asks
     // for less motion.
-    /// What opens, turns or steps: popovers, chevrons, switches, the fill.
+    /// What opens or turns: popovers, chevrons, switches, presses.
     out property <duration> move: Platform.reduced-motion ? 0ms : 140ms;
+    /// What travels: a volume step, tiles taking their new places. Longer,
+    /// on a softer ease-out (cubic, `cubic-bezier(0.33, 1, 0.68, 1)`). `panel.rs` waits as long
+    /// (`GLIDE`) before the window shrinks.
+    out property <duration> glide: Platform.reduced-motion ? 0ms : 280ms;
+    /// A tile going away. `panel.rs` waits as long (`LEAVE`) to remove it.
+    out property <duration> leave: Platform.reduced-motion ? 0ms : 150ms;
     /// Colors changing state, and a new tile fading in.
     out property <duration> fade: Platform.reduced-motion ? 0ms : 120ms;
     /// What closes: quicker than it opened.
@@ -128,7 +134,8 @@ component Bars {
     for k[i] in [0.75, 1.0, 0.55]: Rectangle {
         x: i * 4px;
         width: 2px;
-        height: 2px + 8px * clamp(root.level * k * 1.3, 0, 1);
+        // At rest a little equalizer, not three dots that read as "...".
+        height: 10px * max(k * 0.5, clamp(root.level * k * 1.3, 0, 1));
         y: root.height - self.height;
         border-radius: 1px;
         background: root.color;
@@ -279,7 +286,9 @@ component MenuItem {
     /// Sources: a column for the check, which shows on the current one.
     in property <bool> check-column;
     in property <bool> checked;
+    /// The pointer came over it, or left it.
     callback hover();
+    callback leave();
     callback choose();
     height: detail != "" ? 46px : 32px;
     accessible-role: button;
@@ -331,15 +340,21 @@ component MenuItem {
         @children
     }
 
+    // Hovered even when disabled, so the line it leaves goes dark.
     TouchArea {
-        enabled: !root.disabled;
         moved => { root.hover(); }
         changed has-hover => {
             if (self.has-hover) {
                 root.hover();
+            } else {
+                root.leave();
             }
         }
-        clicked => { root.choose(); }
+        clicked => {
+            if (!root.disabled) {
+                root.choose();
+            }
+        }
     }
 }
 
@@ -404,11 +419,15 @@ component Tile {
     property <length> start-y;
     property <bool> dragged;
     property <bool> holding;
+    /// Removed: it fades and gives a little, then the others close in.
+    in property <bool> leaving;
     property <bool> shown;
     init => { self.shown = true; }
     // A new tile fades in where it lands.
-    opacity: shown ? 1 : 0;
-    animate opacity { duration: Theme.fade; easing: ease-out-quart; }
+    opacity: shown && !leaving ? 1 : 0;
+    transform-scale: leaving ? 0.94 : 1;
+    animate opacity { duration: leaving ? Theme.leave : Theme.fade; easing: ease-out-quart; }
+    animate transform-scale { duration: Theme.leave; easing: ease-out-quart; }
 
     accessible-role: slider;
     accessible-label: data.name;
@@ -469,8 +488,8 @@ component Tile {
             border-top-left-radius: max(0, 18px - gap);
             border-top-right-radius: max(0, 18px - gap);
             background: root.playing ? Theme.accent-fill : Theme.idle-fill;
-            // Steps glide briefly, a drag is followed as it goes.
-            animate height { duration: root.holding ? 0ms : Theme.move; easing: ease-out-quart; }
+            // Steps glide, a drag is followed as it goes.
+            animate height { duration: root.holding ? 0ms : Theme.glide; easing: cubic-bezier(0.33, 1, 0.68, 1); }
             animate background { duration: Theme.fade; easing: ease-out-quart; }
         }
     }
@@ -763,7 +782,14 @@ export component Panel inherits Window {
 
     /// As tall as the content; past four tiles the body scrolls, with half
     /// a row showing to say so.
-    out property <length> panel-height: 56px + min(body.preferred-height, source-card.preferred-height + 2 * 164px + 2 * 8px + 82px + 8px + 14px);
+    out property <length> fit-height: 56px + min(body.preferred-height, source-card.preferred-height + 2 * 164px + 2 * 8px + 82px + 8px + 14px);
+
+    /// Set by `panel.rs` while tiles close in after one is removed, so the
+    /// window shrinks once they are in place, not under them.
+    in property <length> hold-height;
+    out property <length> panel-height: max(root.fit-height, root.hold-height);
+    /// The tile being removed.
+    in property <string> leaving-id;
 
     callback hide-panel();
     callback toggle-mute(id: string);
@@ -776,6 +802,26 @@ export component Panel inherits Window {
     callback popover-move(delta: int);
     callback popover-hover(index: int);
     callback popover-choose(index: int);
+
+    // The highlight follows the pointer here, at once, and Rust hears of it
+    // for the keys: over a line that cannot be chosen, or out of the menu,
+    // nothing stays lit.
+    function hover-item(index: int, can: bool) {
+        if (can && root.popover-index != index) {
+            root.popover-index = index;
+            root.popover-hover(index);
+        } else if (!can && root.popover-index != -1) {
+            root.popover-index = -1;
+            root.popover-hover(-1);
+        }
+    }
+
+    function leave-item(index: int) {
+        if (root.popover-index == index) {
+            root.popover-index = -1;
+            root.popover-hover(-1);
+        }
+    }
 
     property <int> tiles: root.outputs.length + 1;
     property <length> tile-width: (root.width - 2 * 14px - 8px) / 2;
@@ -1040,6 +1086,8 @@ export component Panel inherits Window {
                             y: floor(i / 2) * (164px + 8px);
                             width: root.tile-width;
                             height: 164px;
+                            animate x, y { duration: Theme.glide; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+                            leaving: root.leaving-id == tile.id;
                             data: tile;
                             level: root.levels[i];
                             renaming: root.renaming-id == tile.id;
@@ -1064,6 +1112,7 @@ export component Panel inherits Window {
                             text: root.texts.add-output;
                             detail: root.available;
                             open: root.popover == 2;
+                            animate x, y { duration: Theme.glide; easing: cubic-bezier(0.33, 1, 0.68, 1); }
                             clicked => {
                                 if (root.popover == 2) {
                                     root.close-popover();
@@ -1118,10 +1167,8 @@ export component Panel inherits Window {
                         highlighted: index == root.popover-index;
                         check-column: true;
                         checked: entry.checked;
-                        hover => {
-                            root.popover-index = index;
-                            root.popover-hover(index);
-                        }
+                        hover => { root.hover-item(index, true); }
+                        leave => { root.leave-item(index); }
                         choose => { root.popover-choose(index); }
                     }
                 }
@@ -1162,10 +1209,8 @@ export component Panel inherits Window {
                     detail: c.note;
                     disabled: c.disabled;
                     highlighted: index == root.popover-index;
-                    hover => {
-                        root.popover-index = index;
-                        root.popover-hover(index);
-                    }
+                    hover => { root.hover-item(index, !c.disabled); }
+                    leave => { root.leave-item(index); }
                     choose => { root.popover-choose(index); }
 
                     if !c.disabled: VerticalLayout {
@@ -1207,10 +1252,8 @@ export component Panel inherits Window {
                     accessible-role: switch;
                     accessible-checkable: true;
                     accessible-checked: root.autostart;
-                    hover => {
-                        root.popover-index = 0;
-                        root.popover-hover(0);
-                    }
+                    hover => { root.hover-item(0, true); }
+                    leave => { root.leave-item(0); }
                     choose => { root.popover-choose(0); }
 
                     VerticalLayout {
@@ -1225,10 +1268,8 @@ export component Panel inherits Window {
                 MenuItem {
                     text: root.texts.restart-audio;
                     highlighted: root.popover-index == 1;
-                    hover => {
-                        root.popover-index = 1;
-                        root.popover-hover(1);
-                    }
+                    hover => { root.hover-item(1, true); }
+                    leave => { root.leave-item(1); }
                     choose => { root.popover-choose(1); }
                 }
 
@@ -1240,12 +1281,8 @@ export component Panel inherits Window {
                     detail-color: root.update-ready ? Theme.accent-text : Theme.ink-2;
                     highlighted: root.update-ready && root.popover-index == 2;
                     accessible-enabled: root.update-ready;
-                    hover => {
-                        if (root.update-ready) {
-                            root.popover-index = 2;
-                            root.popover-hover(2);
-                        }
-                    }
+                    hover => { root.hover-item(2, root.update-ready); }
+                    leave => { root.leave-item(2); }
                     choose => { root.popover-choose(2); }
                 }
 
@@ -1254,10 +1291,8 @@ export component Panel inherits Window {
                 MenuItem {
                     text: root.texts.quit;
                     highlighted: root.popover-index == 3;
-                    hover => {
-                        root.popover-index = 3;
-                        root.popover-hover(3);
-                    }
+                    hover => { root.hover-item(3, true); }
+                    leave => { root.leave-item(3); }
                     choose => { root.popover-choose(3); }
                 }
             }
@@ -1287,10 +1322,8 @@ export component Panel inherits Window {
                 MenuItem {
                     text: root.context-muted ? root.texts.unmute : root.texts.mute;
                     highlighted: root.popover-index == 0;
-                    hover => {
-                        root.popover-index = 0;
-                        root.popover-hover(0);
-                    }
+                    hover => { root.hover-item(0, true); }
+                    leave => { root.leave-item(0); }
                     choose => { root.popover-choose(0); }
 
                     Text {
@@ -1305,10 +1338,8 @@ export component Panel inherits Window {
                 if root.context-can-rename: MenuItem {
                     text: root.texts.rename;
                     highlighted: root.popover-index == 1;
-                    hover => {
-                        root.popover-index = 1;
-                        root.popover-hover(1);
-                    }
+                    hover => { root.hover-item(1, true); }
+                    leave => { root.leave-item(1); }
                     choose => { root.popover-choose(1); }
                 }
 
@@ -1318,10 +1349,8 @@ export component Panel inherits Window {
                     text: root.texts.remove;
                     danger: true;
                     highlighted: root.popover-index == 2;
-                    hover => {
-                        root.popover-index = 2;
-                        root.popover-hover(2);
-                    }
+                    hover => { root.hover-item(2, true); }
+                    leave => { root.leave-item(2); }
                     choose => { root.popover-choose(2); }
                 }
             }

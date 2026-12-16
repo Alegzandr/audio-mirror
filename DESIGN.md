@@ -108,7 +108,7 @@ The panel is 380 px wide and as tall as its content (494 px with three outputs a
 
 From top to bottom:
 
-1. **Header, 56 px.** Logo (28 px), the name, the run state as text ("2 of 3 outputs playing", with three small level bars that move with the sound), and the ⋯ button.
+1. **Header, 56 px.** Logo (28 px), the name, the run state as text ("Mirroring to 2 of 3 outputs", after three small level bars that move with the sound and rest as a little equalizer, never as dots that would read as "…"), and the ⋯ button.
 2. **Source card.** "Mirroring from", the source name, a chevron. Below it, the source level as a read-only meter and its value in dB. The whole top row is one button that opens the source menu.
 3. **Tile grid.** Two columns, 8 px gap. One tile per output, in the order the user added them, then an Add output tile.
 
@@ -163,11 +163,11 @@ A disc cut by a water line: the top half solid, the bottom half its reflection a
 
 Snappy before anything else: short, on a sharp ease-out (Slint's `ease-out-quart`), never a bounce. A motion that is still finishing after the hand has moved on reads as lag. Slint's `spring()` keeps a long tail, so it is not used.
 
-- **Durations:** 140 ms for what opens, turns or steps, 120 ms for colors and fades, 80 ms for what closes, 60 ms for a press going down.
-- **Menus:** the highlight follows the pointer at once, set in Slint on hover (never through a Rust round trip) and never faded.
+- **Durations:** 140 ms for what opens or turns, 280 ms on a softer cubic ease-out for what travels (a volume step, tiles taking new places), 150 ms for a tile going away, 120 ms for colors and fades, 80 ms for what closes, 60 ms for a press going down.
+- **Menus:** the highlight follows the pointer at once, set in Slint on hover (never through a Rust round trip) and never faded. Over a line that cannot be chosen (the version when it is up to date, the captured device), or out of the menu, nothing stays lit.
 - **Popovers** grow from their anchor (scale 0.96 to 1 with a fade) and fade back out quicker than they came.
-- **Layout never moves on its own.** Tiles take their places at once when one is added or removed, and nothing staggers or settles as the panel opens: the window is resized and placed again at the same moment, and two motions at once read as the panel jumping. A new tile only fades in where it lands.
-- **The fill** follows a drag with no easing at all, a step from the keys glides in 140 ms.
+- **Tiles:** nothing staggers or settles as the panel opens. A new tile fades in where it lands while the Add tile glides to its next place, the window growing first. A removed tile fades and gives a little (94 %), then the others glide into its place, and the window shrinks only once they are there (`hold-height`), so nothing is cut off on the way and only one thing moves at a time.
+- **The fill** follows a drag with no easing at all, a step from the keys glides in 280 ms.
 - **Presses** give a little (round buttons to 92 %, the Add tile to 97 %) and come back in 140 ms.
 - **Small things:** the switch knob crosses, the source chevron turns over and the Add plus turns into a cross, all in 140 ms.
 - **The level bars** move with the real signal.
@@ -177,7 +177,7 @@ With reduced motion on in the system, every duration is zero.
 ## In the code
 
 - Every token lives in the `Theme` global of `app/src/ui/panel.slint`, with the front matter's values; what the system gives (radius, accent, reduced motion) in `Platform`. Two states the front matter does not list: `control-pressed` (a pressed control) and `menu-shadow`. A new color goes there first, never inline.
-- Every duration comes from `Theme` (`move`, `fade`, `exit`, `press`), so reduced motion stops all of it.
+- Every duration comes from `Theme` (`move`, `glide`, `leave`, `fade`, `exit`, `press`). `panel.rs` mirrors `glide` and `leave` as `GLIDE` and `LEAVE`: change them together, so reduced motion stops all of it.
 - The look is checked by `cargo test --manifest-path app/Cargo.toml preview -- --ignored`, which renders the panel, each popover, a rename and the splash to `app/target/preview-*.png` and drives the tiles with the pointer and the keys. It also asserts the 494 px height, and draws the README's pictures in both themes to `docs/images`: run it after any visual change so they never show an old design.
 - Tiles are keyed by device id (`sync_keyed` in `panel.rs`): adding or removing an output never redraws the others.
 

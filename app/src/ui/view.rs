@@ -261,13 +261,7 @@ pub fn run_state(lang: Lang, status: Option<&Status>, rows: &[OutputInfo]) -> (S
     let text = if playing == total {
         lang.plural("run.playing", total, &[])
     } else {
-        lang.tf(
-            "run.partial",
-            &[
-                ("playing", &playing.to_string()),
-                ("total", &total.to_string()),
-            ],
-        )
+        lang.plural("run.partial", playing, &[("total", &total.to_string())])
     };
     (text, Tone::On)
 }
@@ -485,7 +479,10 @@ mod tests {
     #[test]
     fn the_header_says_what_the_engine_does() {
         let rows = [info("out"), info("b")];
-        assert_eq!(run_state(EN, None, &rows), ("Off".into(), Tone::Muted));
+        assert_eq!(
+            run_state(EN, None, &rows),
+            ("Not mirroring".into(), Tone::Muted)
+        );
         let failing = status(NodeState::Error, vec![]);
         assert_eq!(
             run_state(EN, Some(&failing), &rows),
@@ -497,7 +494,7 @@ mod tests {
         );
         assert_eq!(
             run_state(EN, Some(&two), &rows),
-            ("2 outputs playing".into(), Tone::On)
+            ("Mirroring to 2 outputs".into(), Tone::On)
         );
         let half = status(
             NodeState::Playing,
@@ -505,7 +502,7 @@ mod tests {
         );
         assert_eq!(
             run_state(EN, Some(&half), &rows),
-            ("1 of 2 outputs playing".into(), Tone::On)
+            ("Mirroring to 1 of 2 outputs".into(), Tone::On)
         );
         let gone = status(
             NodeState::Playing,
@@ -516,13 +513,13 @@ mod tests {
         );
         assert_eq!(
             run_state(EN, Some(&gone), &[info("out")]),
-            ("1 output playing".into(), Tone::On)
+            ("Mirroring to 1 output".into(), Tone::On)
         );
-        assert_eq!(run_state(EN, Some(&gone), &[]).0, "Off");
+        assert_eq!(run_state(EN, Some(&gone), &[]).0, "Not mirroring");
         let down = status(NodeState::Playing, vec![out("out", NodeState::Error)]);
         assert_eq!(
             run_state(FR, Some(&down), &rows),
-            ("Aucune sortie en lecture".into(), Tone::Error)
+            ("Sorties indisponibles".into(), Tone::Error)
         );
     }
 
