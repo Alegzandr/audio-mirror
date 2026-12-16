@@ -104,8 +104,7 @@ export global Theme {
     /// What opens or turns: popovers, chevrons, switches, presses.
     out property <duration> move: Platform.reduced-motion ? 0ms : 140ms;
     /// What travels: a volume step, tiles taking their new places. Longer,
-    /// on a softer ease-out (cubic, `cubic-bezier(0.33, 1, 0.68, 1)`). `panel.rs` waits as long
-    /// (`GLIDE`) before the window shrinks.
+    /// on a softer ease-out (cubic, `cubic-bezier(0.33, 1, 0.68, 1)`).
     out property <duration> glide: Platform.reduced-motion ? 0ms : 280ms;
     /// A tile going away. `panel.rs` waits as long (`LEAVE`) to remove it.
     out property <duration> leave: Platform.reduced-motion ? 0ms : 150ms;
@@ -782,12 +781,26 @@ export component Panel inherits Window {
 
     /// As tall as the content; past four tiles the body scrolls, with half
     /// a row showing to say so.
-    out property <length> fit-height: 56px + min(body.preferred-height, source-card.preferred-height + 2 * 164px + 2 * 8px + 82px + 8px + 14px);
+    out property <length> fit-height: 56px + min(body.preferred-height, root.body-cap);
+    property <length> body-cap: source-card.preferred-height + 2 * 164px + 2 * 8px + 82px + 8px + 14px;
 
-    /// Set by `panel.rs` while tiles close in after one is removed, so the
-    /// window shrinks once they are in place, not under them.
-    in property <length> hold-height;
-    out property <length> panel-height: max(root.fit-height, root.hold-height);
+    out property <length> panel-height: root.fit-height;
+
+    /// The height of the grid for so many cells, two to a row.
+    pure function grid-height(cells: int) -> length {
+        ceil(cells / 2) * 164px + (ceil(cells / 2) - 1) * 8px
+    }
+
+    /// `fit-height` once the panel shows `outputs` tiles, so `panel.rs` can
+    /// tell before adding or removing one whether the window will resize.
+    public pure function fit-height-with(outputs: int) -> length {
+        56px + min(body.preferred-height - root.grid-height(root.tiles) + root.grid-height(outputs + 1), root.body-cap)
+    }
+
+    /// Set by `panel.rs` when adding or removing a tile resizes the window:
+    /// the tiles take their new places in the same step as the window its
+    /// new size, rather than travel while it jumps.
+    in property <bool> snap;
     /// The tile being removed.
     in property <string> leaving-id;
 
@@ -1079,14 +1092,14 @@ export component Panel inherits Window {
 
                     // One tile per output, then Add output.
                     grid := Rectangle {
-                        height: ceil(root.tiles / 2) * 164px + (ceil(root.tiles / 2) - 1) * 8px;
+                        height: root.grid-height(root.tiles);
 
                         for tile[i] in root.outputs: Tile {
                             x: mod(i, 2) * (root.tile-width + 8px);
                             y: floor(i / 2) * (164px + 8px);
                             width: root.tile-width;
                             height: 164px;
-                            animate x, y { duration: Theme.glide; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+                            animate x, y { duration: root.snap ? 0ms : Theme.glide; easing: cubic-bezier(0.33, 1, 0.68, 1); }
                             leaving: root.leaving-id == tile.id;
                             data: tile;
                             level: root.levels[i];
@@ -1112,7 +1125,7 @@ export component Panel inherits Window {
                             text: root.texts.add-output;
                             detail: root.available;
                             open: root.popover == 2;
-                            animate x, y { duration: Theme.glide; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+                            animate x, y { duration: root.snap ? 0ms : Theme.glide; easing: cubic-bezier(0.33, 1, 0.68, 1); }
                             clicked => {
                                 if (root.popover == 2) {
                                     root.close-popover();
