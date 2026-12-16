@@ -28,7 +28,8 @@ use crate::state::AppState;
 use super::view::{self, DeviceKind, Tone};
 use super::{Candidate, MenuEntry, OutputTile, Panel, Platform, Texts};
 
-/// `Theme.glide`: how long tiles take to close in after a removal.
+/// `Theme.glide`: how long tiles take to glide; they snap instead for as
+/// long after a change that resizes the window.
 const GLIDE: Duration = Duration::from_millis(280);
 /// `Theme.leave`: how long a removed tile takes to fade out.
 const LEAVE: Duration = Duration::from_millis(150);
@@ -143,10 +144,8 @@ pub struct PanelState {
     frames: Option<Timer>,
     /// The ids of the tiles the panel shows, in order.
     shown: Vec<String>,
-    /// The height the content asks for, and a count that tells a pending
-    /// shrink it is out of date.
+    /// The height the content asks for.
     height: f32,
-    holds: u32,
     outputs: Rc<VecModel<OutputTile>>,
     levels: Rc<VecModel<f32>>,
     candidates: Rc<VecModel<Candidate>>,
@@ -224,7 +223,6 @@ pub fn create(state: Arc<AppState>) -> Result<Panel, slint::PlatformError> {
         frames: None,
         shown: Vec::new(),
         height: 0.0,
-        holds: 0,
         outputs,
         levels,
         candidates,
@@ -511,8 +509,7 @@ impl PanelState {
         }
     }
 
-    /// Fades the tile out, then removes the output, so the others close in
-    /// after it is gone.
+    /// Fades the tile out, then removes the output.
     fn remove_output(&mut self, id: String) {
         if !self.motion() {
             self.set_enabled(&id, false);
@@ -522,9 +519,23 @@ impl PanelState {
         Timer::single_shot(LEAVE, move || {
             with(move |p| {
                 p.ui.set_leaving_id("".into());
-                p.set_enabled(&id, false);
+                p.set_output_shown(&id, false);
             })
         });
+    }
+
+    /// Adds or removes an output's tile. When the window keeps its size,
+    /// the other tiles glide into place; when it changes, they take their
+    /// places in the same step as the window its new size, since a native
+    /// window cannot be resized smoothly around them.
+    fn set_output_shown(&mut self, id: &str, shown: bool) {
+        let count = self.outputs.row_count() as i32 + if shown { 1 } else { -1 };
+        let resizes = self.ui.invoke_fit_height_with(count) != self.ui.get_fit_height();
+        self.ui.set_snap(resizes);
+        self.set_enabled(id, shown);
+        if resizes {
+            Timer::single_shot(GLIDE, || with(|p| p.ui.set_snap(false)));
+        }
     }
 
     /// False when the system asks for less motion.
@@ -754,7 +765,7 @@ impl PanelState {
                 let id = self.candidates().get(index).map(|(o, _)| o.id.clone());
                 self.close();
                 if let Some(id) = id {
-                    self.set_enabled(&id, true);
+                    self.set_output_shown(&id, true);
                 }
             }
             Popover::More => match index {
@@ -945,31 +956,14 @@ impl PanelState {
         ui.set_popover_index(self.index.map_or(-1, |i| i as i32));
         ui.set_autostart(self.autostart);
 
-        // The window follows its content. It grows at once, but shrinks
-        // only once the tiles have closed in, so none is cut off on the way.
+        // The window follows its content, at once.
         let height = ui.get_fit_height();
         if height != self.height {
-            let shrinking = height < self.height && self.motion();
-            ui.set_hold_height(if shrinking {
-                ui.get_panel_height()
-            } else {
-                0.0
-            });
             self.height = height;
-            self.holds += 1;
-            if shrinking {
-                let holds = self.holds;
-                Timer::single_shot(GLIDE, move || {
-                    with(move |p| {
-                        if p.holds == holds {
-                            p.ui.set_hold_height(0.0);
-                            super::panel_resized();
-                        }
-                    })
-                });
-            } else {
-                Timer::single_shot(Duration::ZERO, super::panel_resized);
-            }
+            // Placed now, before the next frame: moved and resized in one
+            // step, the panel never shows a frame at its new size in its
+            // old place.
+            super::panel_resized();
         }
     }
 }

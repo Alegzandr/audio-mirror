@@ -239,17 +239,26 @@ pub(crate) fn restart_audio() {
 /// against the taskbar or the menu bar. Once more after the window has
 /// taken its new size, since macOS keeps the bottom of a resized window.
 pub(crate) fn panel_resized() {
+    // False while the shell is borrowed.
     let place = || {
-        if let Some(Some((native, anchor, size))) = with_shell(|s| {
+        let target = with_shell(|s| {
             s.visible
                 .then(|| s.native.map(|n| (n, s.anchor, panel::size(&s.panel))))
                 .flatten()
-        }) {
+        });
+        if let Some(Some((native, anchor, size))) = target {
             native.place(anchor, size);
         }
+        target.is_some()
     };
-    place();
-    Timer::single_shot(Duration::from_millis(30), place);
+    if !place() {
+        later(move || {
+            place();
+        });
+    }
+    Timer::single_shot(Duration::from_millis(30), move || {
+        place();
+    });
 }
 
 pub(crate) fn quit() {
